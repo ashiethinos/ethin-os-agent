@@ -15,21 +15,68 @@ interface BriefingData {
   industry: string;
 }
 
-const DEFAULT_INDUSTRY = 'digital marketing, AI tools, Google Ads, Meta Ads, SEO, MarTech';
+const DEFAULT_INDUSTRY =
+  'digital marketing, AI tools, Google Ads, Meta Ads, SEO, MarTech';
 
-export default function NewsBriefing() {
+const STORAGE_KEY_PREFIX = 'ethinos:newsBriefing:';
+
+function getStorageKey(industry: string) {
+  return `${STORAGE_KEY_PREFIX}${industry.toLowerCase()}`;
+}
+
+function loadCachedBriefing(industry: string): BriefingData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(getStorageKey(industry));
+    if (!raw) return null;
+    return JSON.parse(raw) as BriefingData;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedBriefing(industry: string, briefing: BriefingData) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(getStorageKey(industry), JSON.stringify(briefing));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+type NewsBriefingProps = {
+  onIndustryChange?: (industry: string) => void;
+};
+
+export default function NewsBriefing({ onIndustryChange }: NewsBriefingProps) {
   const [industry, setIndustry] = useState('');
   const [inputValue, setInputValue] = useState('');
   const [briefing, setBriefing] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Auto-fetch on mount with default industry
   useEffect(() => {
+    const cached = loadCachedBriefing(DEFAULT_INDUSTRY);
+    if (cached) {
+      setBriefing(cached);
+      setIndustry(DEFAULT_INDUSTRY);
+      onIndustryChange?.(DEFAULT_INDUSTRY);
+      return;
+    }
     fetchNews(DEFAULT_INDUSTRY);
+    // we only want this to run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function fetchNews(industryQuery: string) {
+    const cached = loadCachedBriefing(industryQuery);
+    if (cached) {
+      setBriefing(cached);
+      setIndustry(industryQuery);
+      onIndustryChange?.(industryQuery);
+      return;
+    }
+
     setLoading(true);
     setError('');
     setBriefing(null);
@@ -42,12 +89,14 @@ export default function NewsBriefing() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Failed to fetch news');
+      if (!res.ok) throw new Error(data.error ?? 'Could not get news.');
 
       setBriefing(data);
       setIndustry(industryQuery);
+      onIndustryChange?.(industryQuery);
+      saveCachedBriefing(industryQuery, data);
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -227,12 +276,12 @@ export default function NewsBriefing() {
         .refresh-btn:hover { color: #666; }
       `}</style>
 
-      {/* Industry input */}
+      {/* Topic input */}
       <form className="news-input-row" onSubmit={handleCustomSearch}>
         <input
           type="text"
           className="news-input"
-          placeholder="e.g. fintech, e-commerce, SaaS..."
+          placeholder="Type a topic, like shopping apps or travel"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
         />
@@ -241,14 +290,14 @@ export default function NewsBriefing() {
           className="news-fetch-btn"
           disabled={loading || !inputValue.trim()}
         >
-          {loading ? '...' : 'Fetch'}
+          {loading ? 'Loading…' : 'Show news'}
         </button>
       </form>
 
-      {/* Active industry tag */}
+      {/* Active topic tag */}
       {industry && !loading && (
         <div className="industry-tag">
-          ⌖ {industry.length > 40 ? industry.slice(0, 40) + '…' : industry}
+          Topic: {industry.length > 40 ? industry.slice(0, 40) + '…' : industry}
         </div>
       )}
 
@@ -268,7 +317,9 @@ export default function NewsBriefing() {
       {/* Error state */}
       {error && !loading && (
         <div>
-          <p className="news-error">Failed to load news: {error}</p>
+          <p className="news-error">
+            I could not load the news. Please try again.
+          </p>
           <button className="refresh-btn" onClick={() => fetchNews(industry || DEFAULT_INDUSTRY)}>
             Try again
           </button>

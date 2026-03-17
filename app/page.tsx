@@ -2,7 +2,7 @@ import { getSession } from '@/lib/session';
 import { getUpcomingEvents } from '@/lib/calendar';
 import { getAuthenticatedClient } from '@/lib/gmail';
 import ChatWindow from '@/components/ChatWindow';
-import NewsBriefing from '@/components/NewsBriefing';
+import NewsSidebarSection from '@/components/NewsSidebarSection';
 import Link from 'next/link';
 
 export default async function HomePage({
@@ -23,12 +23,32 @@ export default async function HomePage({
     } catch {}
   }
 
-  const today = new Date().toLocaleDateString('en-IN', {
-    weekday: 'long', day: 'numeric', month: 'long',
+  const now = new Date();
+
+  const today = now.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Asia/Kolkata',
   });
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const hourInIst = parseInt(
+    new Intl.DateTimeFormat('en-IN', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }).format(now),
+    10
+  );
+
+  const greeting =
+    hourInIst < 5
+      ? 'Good evening'
+      : hourInIst < 12
+      ? 'Good morning'
+      : hourInIst < 17
+      ? 'Good afternoon'
+      : 'Good evening';
 
   return (
     <>
@@ -53,7 +73,7 @@ export default async function HomePage({
 
         /* ── NAV ── */
         .nav {
-          background: #FFFFFF;
+          background: #000;
           border-bottom: 1px solid #E8E6E1;
           display: flex;
           align-items: center;
@@ -78,11 +98,24 @@ export default async function HomePage({
         }
 
         .nav-label {
-          font-size: 12px;
+          font-size: 17px;
           font-weight: 500;
-          color: #888;
+          color: #fff;
           letter-spacing: 0.04em;
+  
+         
+        }
+
+        .nav-label-os {
+          font-size: 19px;
+          font-weight: 700;
+          letter-spacing: 0.03em;
           text-transform: uppercase;
+          background: linear-gradient(90deg, #34D399, #22C55E);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          margin-left: 2px;
         }
 
         .nav-right { display: flex; align-items: center; gap: 12px; }
@@ -342,11 +375,9 @@ export default async function HomePage({
         {/* NAV */}
         <nav className="nav">
           <div className="nav-left">
-            <img
-              src="https://www.ethinos.com/images/logo.png"
-              alt="Ethinos"
-              className="nav-logo"
-            />
+            <span className="nav-label">
+              ethin<span className="nav-label-os">OS</span>
+            </span>
             <div className="nav-divider" />
             <span className="nav-label">AI Chief of Staff</span>
           </div>
@@ -450,11 +481,11 @@ export default async function HomePage({
             </div>
 
             {/* NEWS */}
-            <div className="sidebar-section news-scroll" style={{ flex: 1, overflowY: 'auto' }}>
-              <div className="section-label">
-                <span>Latest Tech News Today</span>
-              </div>
-              <NewsBriefing />
+            <div
+              className="sidebar-section news-scroll"
+              style={{ flex: 1, overflowY: 'auto' }}
+            >
+              <NewsSidebarSection />
             </div>
 
           </aside>

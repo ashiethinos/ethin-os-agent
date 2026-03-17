@@ -3,8 +3,6 @@
 import { useState, useRef, useEffect } from 'react';
 import ConfirmEmailModal from './ConfirmEmailModal';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -13,13 +11,7 @@ interface Message {
   timestamp: Date;
 }
 
-interface PendingEmail {
-  to: string;
-  subject: string;
-  body: string;
-}
-
-// ─── Tool Label Map ───────────────────────────────────────────────────────────
+interface PendingEmail { to: string; subject: string; body: string; }
 
 const TOOL_LABELS: Record<string, string> = {
   send_email: '📧 Sending email',
@@ -27,18 +19,22 @@ const TOOL_LABELS: Record<string, string> = {
   search_emails: '🔍 Searching Gmail',
   schedule_followup: '⏰ Scheduling follow-up',
   get_upcoming_events: '📅 Checking calendar',
-  web_search_news: '🌐 Searching the web',
+  web_search_news: '🌐 Searching web',
 };
 
-// ─── Component ────────────────────────────────────────────────────────────────
+const QUICK_PROMPTS = [
+  "What's on my calendar today?",
+  'Give me my morning briefing',
+  'Draft a follow-up to the design team',
+  'Check if anyone owes me a reply',
+];
 
 export default function ChatWindow() {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      content:
-        "Hi Ashi 👋 I'm EthinOS, your AI Chief of Staff.\n\nI can send emails, check your calendar, follow up with your team, and bring you the morning news digest.\n\nWhat would you like me to do?",
+      content: "Hi Ashi 👋 I'm EthinOS, your AI Chief of Staff.\n\nI can send emails, check your calendar, follow up with your team, and bring you the morning news digest.\n\nWhat would you like me to do?",
       timestamp: new Date(),
     },
   ]);
@@ -47,38 +43,32 @@ export default function ChatWindow() {
   const [loadingStep, setLoadingStep] = useState('');
   const [pendingEmail, setPendingEmail] = useState<PendingEmail | null>(null);
   const [pendingMessages, setPendingMessages] = useState<any[] | null>(null);
-
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-scroll to bottom on new messages
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  // ── Build message history for the API ──────────────────────────────────────
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const prompt = (e as CustomEvent).detail;
+      sendMessage(prompt);
+    };
+    window.addEventListener('ethinos:quickprompt', handler);
+    return () => window.removeEventListener('ethinos:quickprompt', handler);
+  }, []);
 
   function buildApiMessages(userText: string) {
-    const history = messages
-      .filter((m) => m.id !== 'welcome')
-      .map((m) => ({ role: m.role, content: m.content }));
+    const history = messages.filter(m => m.id !== 'welcome').map(m => ({ role: m.role, content: m.content }));
     return [...history, { role: 'user', content: userText }];
   }
-
-  // ── Send message ───────────────────────────────────────────────────────────
 
   async function sendMessage(overrideInput?: string) {
     const text = (overrideInput ?? input).trim();
     if (!text || isLoading) return;
 
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      content: text,
-      timestamp: new Date(),
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages(prev => [...prev, { id: Date.now().toString(), role: 'user', content: text, timestamp: new Date() }]);
     setInput('');
     setIsLoading(true);
     setLoadingStep('Thinking...');
@@ -91,35 +81,15 @@ export default function ChatWindow() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: apiMessages }),
       });
-
       const data = await res.json();
-
       if (!res.ok) throw new Error(data.error ?? 'Agent error');
 
-      // ── Check if response contains a draft email awaiting approval ─────
       const draftMatch = parseDraftEmail(data.response);
-      if (draftMatch) {
-        setPendingEmail(draftMatch);
-        setPendingMessages(apiMessages);
-      }
+      if (draftMatch) { setPendingEmail(draftMatch); setPendingMessages(apiMessages); }
 
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.response,
-        toolsUsed: data.toolsUsed ?? [],
-        timestamp: new Date(),
-      };
-
-      setMessages((prev) => [...prev, assistantMessage]);
+      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: 'assistant', content: data.response, toolsUsed: data.toolsUsed ?? [], timestamp: new Date() }]);
     } catch (err: any) {
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: `Something went wrong: ${err.message}. Please try again.`,
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
+      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: 'assistant', content: `Something went wrong: ${err.message}`, timestamp: new Date() }]);
     } finally {
       setIsLoading(false);
       setLoadingStep('');
@@ -127,274 +97,379 @@ export default function ChatWindow() {
     }
   }
 
-  // ── Parse draft email from Claude's response ───────────────────────────────
-  // Looks for the standard draft format defined in the system prompt
-
   function parseDraftEmail(text: string): PendingEmail | null {
     const toMatch = text.match(/To:\s*(.+)/i);
     const subjectMatch = text.match(/Subject:\s*(.+)/i);
     const bodyMatch = text.match(/---\n([\s\S]+?)\n---/);
-
     if (toMatch && subjectMatch && bodyMatch) {
-      return {
-        to: toMatch[1].trim(),
-        subject: subjectMatch[1].trim(),
-        body: bodyMatch[1].trim(),
-      };
+      return { to: toMatch[1].trim(), subject: subjectMatch[1].trim(), body: bodyMatch[1].trim() };
     }
     return null;
   }
 
-  // ── Handle email confirmed ─────────────────────────────────────────────────
-
   async function handleEmailConfirmed(edited: PendingEmail) {
     setPendingEmail(null);
-
-    const confirmMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      content: `Yes, send it. To: ${edited.to}, Subject: ${edited.subject}`,
-      timestamp: new Date(),
-    };
-    setMessages((prev) => [...prev, confirmMessage]);
-    setIsLoading(true);
-    setLoadingStep('Sending email...');
-
+    setMessages(prev => [...prev, { id: Date.now().toString(), role: 'user', content: 'Yes, send it.', timestamp: new Date() }]);
+    setIsLoading(true); setLoadingStep('Sending email...');
     try {
       const res = await fetch('/api/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [
-            ...(pendingMessages ?? []),
-            {
-              role: 'user',
-              content: `Confirmed. Please send the email now. To: ${edited.to}, Subject: ${edited.subject}, Body: ${edited.body}`,
-            },
-          ],
-        }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [...(pendingMessages ?? []), { role: 'user', content: `Confirmed. Send the email now. To: ${edited.to}, Subject: ${edited.subject}, Body: ${edited.body}` }] }),
       });
-
       const data = await res.json();
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: data.response,
-          toolsUsed: data.toolsUsed ?? [],
-          timestamp: new Date(),
-        },
-      ]);
+      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: 'assistant', content: data.response, toolsUsed: data.toolsUsed ?? [], timestamp: new Date() }]);
     } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: `Failed to send: ${err.message}`,
-          timestamp: new Date(),
-        },
-      ]);
-    } finally {
-      setIsLoading(false);
-      setLoadingStep('');
-      setPendingMessages(null);
-    }
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: `Failed to send: ${err.message}`, timestamp: new Date() }]);
+    } finally { setIsLoading(false); setLoadingStep(''); setPendingMessages(null); }
   }
-
-  // ── Handle email cancelled ─────────────────────────────────────────────────
 
   function handleEmailCancelled() {
-    setPendingEmail(null);
-    setPendingMessages(null);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: Date.now().toString(),
-        role: 'assistant',
-        content: "No problem — email not sent. Would you like me to edit the draft or discard it?",
-        timestamp: new Date(),
-      },
-    ]);
+    setPendingEmail(null); setPendingMessages(null);
+    setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: "No problem — email not sent. Would you like to edit the draft or discard it?", timestamp: new Date() }]);
   }
-
-  // ── Handle Enter key ───────────────────────────────────────────────────────
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage();
-    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   }
 
-  // ── Quick prompts ──────────────────────────────────────────────────────────
-
-  const quickPrompts = [
-    "What's on my calendar today?",
-    'Give me my morning briefing',
-    'Draft a follow-up to the design team',
-    'Check if anyone owes me a reply',
-  ];
-
-  // ─── Render ────────────────────────────────────────────────────────────────
-
   return (
-    <div className="flex flex-col h-full bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap');
 
-      {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
-        <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white text-sm font-semibold">
-          E
-        </div>
-        <div>
-          <p className="text-sm font-medium text-gray-900">EthinOS</p>
-          <p className="text-xs text-gray-400">AI Chief of Staff</p>
-        </div>
-        <div className="ml-auto flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-green-400"></span>
-          <span className="text-xs text-gray-400">Online</span>
-        </div>
-      </div>
+        .cw {
+          display: flex;
+          flex-direction: column;
+          height: 100%;
+          font-family: 'DM Sans', sans-serif;
+          color: #111827;
+          position: relative;
+          overflow: hidden;
+          background: #F9FAFB;
+        }
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-        {messages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} />
-        ))}
+        /* ── MESSAGES ── */
+        .cw-msgs {
+          flex: 1;
+          overflow-y: auto;
+          padding: 16px 16px 6px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(156,163,175,0.5) transparent;
+        }
 
-        {/* Loading indicator */}
-        {isLoading && (
-          <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0">
-              E
-            </div>
-            <div className="bg-gray-50 border border-gray-100 rounded-2xl rounded-tl-sm px-4 py-3 max-w-xs">
-              <div className="flex items-center gap-2">
-                <div className="flex gap-1">
-                  <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce [animation-delay:0ms]"></span>
-                  <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce [animation-delay:150ms]"></span>
-                  <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce [animation-delay:300ms]"></span>
-                </div>
-                {loadingStep && (
-                  <span className="text-xs text-gray-400">{loadingStep}</span>
+        .cw-msgs::-webkit-scrollbar { width: 4px; }
+        .cw-msgs::-webkit-scrollbar-thumb { background: rgba(156,163,175,0.7); border-radius: 999px; }
+
+        /* ── ROW ── */
+        .mrow {
+          display: flex;
+          gap: 10px;
+          align-items: flex-start;
+          animation: popIn 0.3s cubic-bezier(0.34,1.56,0.64,1) both;
+        }
+
+        .mrow.user { flex-direction: row-reverse; }
+
+        @keyframes popIn {
+          from { opacity: 0; transform: translateY(10px) scale(0.96); }
+          to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* ── AVATAR ── */
+        .av {
+          width: 28px; height: 28px;
+          border-radius: 50%;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 11px; font-weight: 700;
+          flex-shrink: 0; margin-top: 2px;
+          font-family: 'Syne', sans-serif;
+        }
+
+        .av.agent {
+          background: #111827;
+          color: #F9FAFB;
+          box-shadow: 0 0 0 2px rgba(17,24,39,0.06);
+        }
+
+        .av.user-av {
+          background: #2563EB;
+          color: #F9FAFB;
+          box-shadow: 0 0 0 2px rgba(37,99,235,0.16);
+        }
+
+        /* ── BUBBLE BODY ── */
+        .mbody { display: flex; flex-direction: column; gap: 4px; max-width: 80%; }
+        .mrow.user .mbody { align-items: flex-end; }
+
+        .tool-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+
+        .tool-tag {
+          font-size: 10px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          background: #EFF6FF;
+          color: #1D4ED8;
+          border: 1px solid #BFDBFE;
+          font-weight: 500;
+          animation: tagIn 0.2s ease both;
+        }
+
+        @keyframes tagIn {
+          from { opacity: 0; transform: scale(0.8); }
+          to   { opacity: 1; transform: scale(1); }
+        }
+
+        .bubble {
+          padding: 11px 14px;
+          border-radius: 14px;
+          font-size: 13px;
+          line-height: 1.65;
+          white-space: pre-wrap;
+          word-break: break-word;
+        }
+
+        .bubble.agent {
+          background: #F3F4F6;
+          border: 1px solid #E5E7EB;
+          border-radius: 4px 14px 14px 14px;
+          color: #111827;
+        }
+
+        .bubble.user-b {
+          background: #2563EB;
+          color: #FFFFFF;
+          border-radius: 14px 4px 14px 14px;
+          box-shadow: 0 4px 14px rgba(37,99,235,0.35);
+        }
+
+        .mtime {
+          font-size: 10px;
+          color: #9CA3AF;
+          padding: 0 4px;
+          font-family: 'DM Mono', monospace;
+        }
+
+        /* ── TYPING ── */
+        .typing-row {
+          display: flex; gap: 10px; align-items: flex-start;
+          animation: popIn 0.2s ease both;
+        }
+
+        .typing-bub {
+          background: #F3F4F6;
+          border: 1px solid #E5E7EB;
+          border-radius: 4px 14px 14px 14px;
+          padding: 12px 16px;
+          display: flex; align-items: center; gap: 10px;
+          backdrop-filter: blur(10px);
+        }
+
+        .typing-dots { display: flex; gap: 5px; align-items: center; }
+
+        .tdot {
+          width: 5px; height: 5px; border-radius: 50%;
+          animation: tdBounce 1.2s ease infinite;
+        }
+
+        .tdot:nth-child(1) { background: #2563EB; }
+        .tdot:nth-child(2) { background: #10B981; animation-delay: 0.15s; }
+        .tdot:nth-child(3) { background: #F59E0B; animation-delay: 0.3s; }
+
+        @keyframes tdBounce {
+          0%,60%,100% { transform: translateY(0); opacity: 0.5; }
+          30% { transform: translateY(-6px); opacity: 1; }
+        }
+
+        .tlabel {
+          font-size: 11px;
+          color: #6B7280;
+          font-family: 'DM Mono', monospace;
+        }
+
+        /* ── QUICK CHIPS ── */
+        .quick-area {
+          padding: 0 16px 10px;
+          display: flex; flex-wrap: wrap; gap: 6px;
+        }
+
+        .quick-label {
+          width: 100%;
+          font-size: 9px;
+          font-weight: 700;
+          font-family: 'Syne', sans-serif;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #9CA3AF;
+          margin-bottom: 2px;
+        }
+
+        .qchip {
+          font-size: 11px;
+          font-family: 'DM Sans', sans-serif;
+          padding: 5px 12px;
+          border-radius: 999px;
+          border: 1px solid #E5E7EB;
+          background: #FFFFFF;
+          color: #4B5563;
+          cursor: pointer;
+          transition: all 0.2s cubic-bezier(0.34,1.56,0.64,1);
+        }
+
+        .qchip:hover {
+          background: #EFF6FF;
+          color: #1D4ED8;
+          border-color: #BFDBFE;
+          transform: translateY(-1px);
+          box-shadow: 0 4px 10px rgba(148,163,184,0.3);
+        }
+
+        /* ── INPUT ── */
+        .cw-input {
+          padding: 8px 14px 10px;
+          border-top: 1px solid #E5E7EB;
+        }
+
+        .ibox {
+          display: flex;
+          align-items: flex-end;
+          gap: 10px;
+          background: #FFFFFF;
+          border: 1.5px solid #E5E7EB;
+          border-radius: 14px;
+          padding: 10px 10px 10px 16px;
+          transition: all 0.25s;
+        }
+
+        .ibox:focus-within {
+          border-color: #2563EB;
+          background: #FFFFFF;
+          box-shadow:
+            0 0 0 3px rgba(37,99,235,0.15),
+            0 8px 24px rgba(148,163,184,0.35);
+        }
+
+        .itxt {
+          flex: 1;
+          background: transparent;
+          border: none; outline: none;
+          font-size: 13px;
+          font-family: 'DM Sans', sans-serif;
+          color: #111827;
+          resize: none;
+          line-height: 1.5;
+          max-height: 120px;
+          min-height: 22px;
+        }
+
+        .itxt::placeholder { color: #9CA3AF; }
+
+        .send-btn {
+          width: 34px; height: 34px;
+          border-radius: 10px;
+          border: none;
+          cursor: pointer;
+          display: flex; align-items: center; justify-content: center;
+          flex-shrink: 0;
+          transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1);
+          background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+          box-shadow: 0 4px 14px rgba(37,99,235,0.35);
+        }
+
+        .send-btn:hover:not(:disabled) {
+          transform: translateY(-1px) scale(1.03);
+          box-shadow: 0 8px 20px rgba(37,99,235,0.45);
+        }
+
+        .send-btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+
+        .send-btn:disabled {
+          background: #E5E7EB;
+          box-shadow: none;
+          cursor: not-allowed;
+        }
+
+        .ihint {
+          font-size: 10px;
+          color: #9CA3AF;
+          text-align: center;
+          margin-top: 6px;
+          font-family: 'DM Mono', monospace;
+        }
+      `}</style>
+
+      <div className="cw">
+        <div className="cw-msgs">
+          {messages.map((msg) => (
+            <div key={msg.id} className={`mrow ${msg.role === 'user' ? 'user' : ''}`}>
+              <div className={`av ${msg.role === 'user' ? 'user-av' : 'agent'}`}>
+                {msg.role === 'user' ? 'A' : 'E'}
+              </div>
+              <div className="mbody">
+                {msg.role === 'assistant' && msg.toolsUsed && msg.toolsUsed.length > 0 && (
+                  <div className="tool-tags">
+                    {[...new Set(msg.toolsUsed)].map(t => (
+                      <span key={t} className="tool-tag">{TOOL_LABELS[t] ?? t}</span>
+                    ))}
+                  </div>
                 )}
+                <div className={`bubble ${msg.role === 'user' ? 'user-b' : 'agent'}`}>{msg.content}</div>
+                <span className="mtime">
+                  {msg.timestamp.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                </span>
               </div>
             </div>
+          ))}
+
+          {isLoading && (
+            <div className="typing-row">
+              <div className="av agent">E</div>
+              <div className="typing-bub">
+                <div className="typing-dots">
+                  <div className="tdot" /><div className="tdot" /><div className="tdot" />
+                </div>
+                {loadingStep && <span className="tlabel">{loadingStep}</span>}
+              </div>
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {messages.length === 1 && (
+          <div className="quick-area">
+            <span className="quick-label">Try asking</span>
+            {QUICK_PROMPTS.map(p => (
+              <button key={p} className="qchip" onClick={() => sendMessage(p)}>{p}</button>
+            ))}
           </div>
         )}
 
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Quick prompts — shown only when no conversation yet */}
-      {messages.length === 1 && (
-        <div className="px-5 pb-3">
-          <p className="text-xs text-gray-400 mb-2">Try asking:</p>
-          <div className="flex flex-wrap gap-2">
-            {quickPrompts.map((p) => (
-              <button
-                key={p}
-                onClick={() => sendMessage(p)}
-                className="text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-colors"
-              >
-                {p}
-              </button>
-            ))}
+        <div className="cw-input">
+          <div className="ibox">
+            <textarea
+              ref={inputRef}
+              className="itxt"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Tell me what to do..."
+              rows={1}
+            />
+            <button className="send-btn" onClick={() => sendMessage()} disabled={!input.trim() || isLoading}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
+              </svg>
+            </button>
           </div>
+          <p className="ihint">↵ send · shift+↵ new line</p>
         </div>
-      )}
-
-      {/* Input */}
-      <div className="px-5 pb-5 pt-3 border-t border-gray-100">
-        <div className="flex items-end gap-3 bg-gray-50 rounded-2xl border border-gray-200 px-4 py-3 focus-within:border-blue-300 focus-within:bg-white transition-colors">
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Tell me what to do..."
-            rows={1}
-            className="flex-1 bg-transparent text-sm text-gray-800 placeholder-gray-400 resize-none outline-none max-h-32 leading-relaxed"
-            style={{ minHeight: '24px' }}
-          />
-          <button
-            onClick={() => sendMessage()}
-            disabled={!input.trim() || isLoading}
-            className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 flex items-center justify-center transition-colors flex-shrink-0"
-          >
-            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
-          </button>
-        </div>
-        <p className="text-xs text-gray-400 mt-2 text-center">
-          Press Enter to send · Shift+Enter for new line
-        </p>
       </div>
 
-      {/* Confirm Email Modal */}
       {pendingEmail && (
-        <ConfirmEmailModal
-          email={pendingEmail}
-          onConfirm={handleEmailConfirmed}
-          onCancel={handleEmailCancelled}
-        />
+        <ConfirmEmailModal email={pendingEmail} onConfirm={handleEmailConfirmed} onCancel={handleEmailCancelled} />
       )}
-    </div>
-  );
-}
-
-// ─── Message Bubble ───────────────────────────────────────────────────────────
-
-function MessageBubble({ message }: { message: Message }) {
-  const isUser = message.role === 'user';
-
-  return (
-    <div className={`flex items-start gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
-      {/* Avatar */}
-      {!isUser && (
-        <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 mt-0.5">
-          E
-        </div>
-      )}
-
-      <div className={`flex flex-col gap-1 max-w-[78%] ${isUser ? 'items-end' : 'items-start'}`}>
-        {/* Tool badges */}
-        {!isUser && message.toolsUsed && message.toolsUsed.length > 0 && (
-          <div className="flex flex-wrap gap-1 mb-1">
-            {[...new Set(message.toolsUsed)].map((tool) => (
-              <span
-                key={tool}
-                className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-100"
-              >
-                {TOOL_LABELS[tool] ?? tool}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Bubble */}
-        <div
-          className={`rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
-            isUser
-              ? 'bg-blue-600 text-white rounded-tr-sm'
-              : 'bg-gray-50 text-gray-800 border border-gray-100 rounded-tl-sm'
-          }`}
-        >
-          {message.content}
-        </div>
-
-        {/* Timestamp */}
-        <span className="text-xs text-gray-400 px-1">
-          {message.timestamp.toLocaleTimeString('en-IN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-          })}
-        </span>
-      </div>
-    </div>
+    </>
   );
 }
