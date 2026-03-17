@@ -2,182 +2,464 @@ import { getSession } from '@/lib/session';
 import { getUpcomingEvents } from '@/lib/calendar';
 import { getAuthenticatedClient } from '@/lib/gmail';
 import ChatWindow from '@/components/ChatWindow';
-import QuickActionButton from '@/components/QuickActionButton';
+import NewsBriefing from '@/components/NewsBriefing';
 import Link from 'next/link';
-
-// ─── Page (Server Component) ──────────────────────────────────────────────────
 
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams?: Promise<{ auth_success?: string; auth_error?: string }>;
+  searchParams: Promise<{ auth_success?: string; auth_error?: string }>;
 }) {
-  const sp = (await searchParams) ?? {};
+  const sp = await searchParams;
   const session = await getSession();
   const isConnected = Boolean(session.tokens?.access_token);
 
-  // Fetch upcoming events if authenticated
   let events: any[] = [];
   if (isConnected && session.tokens) {
     try {
       const auth = getAuthenticatedClient(session.tokens);
       const result = await getUpcomingEvents(auth, 3);
       events = result.events ?? [];
-    } catch {
-      // Non-fatal — sidebar just shows empty
-    }
+    } catch {}
   }
 
   const today = new Date().toLocaleDateString('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
+    weekday: 'long', day: 'numeric', month: 'long',
   });
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
   return (
-    <main className="min-h-screen bg-gray-50">
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
 
-      {/* Top Nav */}
-      <nav className="bg-white border-b border-gray-100 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center">
-            <span className="text-white text-xs font-bold">E</span>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+          font-family: 'DM Sans', sans-serif;
+          background: #F7F6F3;
+          color: #1A1A1A;
+          min-height: 100vh;
+        }
+
+        .app-shell {
+          display: grid;
+          grid-template-rows: 56px 1fr;
+          height: 100vh;
+          overflow: hidden;
+        }
+
+        /* ── NAV ── */
+        .nav {
+          background: #FFFFFF;
+          border-bottom: 1px solid #E8E6E1;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 24px;
+          position: relative;
+          z-index: 10;
+        }
+
+        .nav-left { display: flex; align-items: center; gap: 10px; }
+
+        .nav-logo {
+          height: 28px;
+          width: auto;
+          object-fit: contain;
+        }
+
+        .nav-divider {
+          width: 1px;
+          height: 18px;
+          background: #E8E6E1;
+        }
+
+        .nav-label {
+          font-size: 12px;
+          font-weight: 500;
+          color: #888;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+        }
+
+        .nav-right { display: flex; align-items: center; gap: 12px; }
+
+        .status-dot {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 12px;
+          color: #888;
+        }
+
+        .dot-green {
+          width: 6px; height: 6px;
+          border-radius: 50%;
+          background: #22C55E;
+          box-shadow: 0 0 0 2px rgba(34,197,94,0.2);
+        }
+
+        .dot-gray {
+          width: 6px; height: 6px;
+          border-radius: 50%;
+          background: #CBD5E1;
+        }
+
+        .btn-connect {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 12px;
+          font-weight: 500;
+          padding: 6px 14px;
+          border-radius: 6px;
+          background: #1A1A1A;
+          color: #fff;
+          text-decoration: none;
+          transition: opacity 0.15s;
+          font-family: 'DM Sans', sans-serif;
+        }
+
+        .btn-connect:hover { opacity: 0.85; }
+
+        .btn-disconnect {
+          font-size: 11px;
+          color: #AAA;
+          background: none;
+          border: none;
+          cursor: pointer;
+          font-family: 'DM Sans', sans-serif;
+          text-decoration: underline;
+        }
+
+        .btn-disconnect:hover { color: #666; }
+
+        /* ── MAIN LAYOUT ── */
+        .main-layout {
+          display: grid;
+          grid-template-columns: 1fr 340px;
+          gap: 0;
+          height: 100%;
+          overflow: hidden;
+        }
+
+        /* ── CHAT AREA ── */
+        .chat-area {
+          display: flex;
+          flex-direction: column;
+          background: #F7F6F3;
+          padding: 24px;
+          gap: 16px;
+          overflow: hidden;
+        }
+
+        .chat-header {
+          flex-shrink: 0;
+        }
+
+        .greeting {
+          font-size: 11px;
+          font-weight: 500;
+          color: #AAA;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          margin-bottom: 2px;
+        }
+
+        .chat-title {
+          font-size: 20px;
+          font-weight: 600;
+          color: #1A1A1A;
+          letter-spacing: -0.02em;
+        }
+
+        .chat-title span {
+          color: #888;
+          font-weight: 300;
+        }
+
+        .chat-window-wrap {
+          flex: 1;
+          min-height: 0;
+          background: #FFFFFF;
+          border-radius: 12px;
+          border: 1px solid #E8E6E1;
+          overflow: hidden;
+        }
+
+        /* ── SIDEBAR ── */
+        .sidebar {
+          border-left: 1px solid #E8E6E1;
+          background: #FFFFFF;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        }
+
+        .sidebar-section {
+          padding: 20px;
+          border-bottom: 1px solid #F0EEE9;
+        }
+
+        .sidebar-section:last-child {
+          border-bottom: none;
+          flex: 1;
+          overflow-y: auto;
+        }
+
+        .section-label {
+          font-size: 10px;
+          font-weight: 600;
+          color: #AAA;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          margin-bottom: 12px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        /* ── AGENDA ── */
+        .date-chip {
+          font-size: 12px;
+          font-weight: 500;
+          color: #1A1A1A;
+          background: #F7F6F3;
+          border: 1px solid #E8E6E1;
+          padding: 5px 10px;
+          border-radius: 20px;
+          margin-bottom: 14px;
+          display: inline-block;
+        }
+
+        .event-item {
+          display: flex;
+          gap: 10px;
+          padding: 8px 0;
+          border-bottom: 1px solid #F7F6F3;
+        }
+
+        .event-item:last-child { border-bottom: none; }
+
+        .event-time-col {
+          width: 48px;
+          flex-shrink: 0;
+        }
+
+        .event-time {
+          font-size: 10px;
+          font-family: 'DM Mono', monospace;
+          color: #AAA;
+          line-height: 1.4;
+        }
+
+        .event-dot {
+          width: 6px; height: 6px;
+          border-radius: 50%;
+          background: #1A1A1A;
+          margin-top: 5px;
+          flex-shrink: 0;
+        }
+
+        .event-info { flex: 1; min-width: 0; }
+
+        .event-title {
+          font-size: 12px;
+          font-weight: 500;
+          color: #1A1A1A;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .event-date {
+          font-size: 11px;
+          color: #AAA;
+          margin-top: 1px;
+        }
+
+        .event-meet {
+          font-size: 10px;
+          color: #4285F4;
+          text-decoration: none;
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          margin-top: 2px;
+        }
+
+        .no-events {
+          font-size: 12px;
+          color: #CCC;
+          text-align: center;
+          padding: 16px 0;
+        }
+
+        .connect-prompt {
+          text-align: center;
+          padding: 12px 0;
+        }
+
+        .connect-prompt p {
+          font-size: 12px;
+          color: #CCC;
+          margin-bottom: 10px;
+        }
+
+        /* ── NEWS SECTION ── */
+        .news-scroll {
+          flex: 1;
+          overflow-y: auto;
+        }
+
+        /* ── BANNER ── */
+        .banner {
+          padding: 8px 24px;
+          font-size: 12px;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .banner-success {
+          background: #F0FDF4;
+          color: #166534;
+          border-bottom: 1px solid #BBF7D0;
+        }
+
+        .banner-error {
+          background: #FEF2F2;
+          color: #991B1B;
+          border-bottom: 1px solid #FECACA;
+        }
+      `}</style>
+
+      <div className="app-shell">
+
+        {/* NAV */}
+        <nav className="nav">
+          <div className="nav-left">
+            <img
+              src="https://www.ethinos.com/images/logo.png"
+              alt="Ethinos"
+              className="nav-logo"
+            />
+            <div className="nav-divider" />
+            <span className="nav-label">AI Chief of Staff</span>
           </div>
-          <span className="text-sm font-semibold text-gray-900">EthinOS</span>
-          <span className="text-xs text-gray-400 ml-1">AI Chief of Staff</span>
-        </div>
 
-        <div className="flex items-center gap-3">
-          {isConnected ? (
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-green-400"></span>
-              <span className="text-xs text-gray-500">
-                {session.userEmail ?? 'Gmail connected'}
-              </span>
-              <form action="/api/auth/google" method="POST">
-                <button
-                  type="submit"
-                  className="text-xs text-gray-400 hover:text-gray-600 underline ml-2"
-                >
-                  Disconnect
-                </button>
-              </form>
-            </div>
-          ) : (
-            <Link
-              href="/api/auth/google"
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-            >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-              </svg>
-              Connect Gmail
-            </Link>
-          )}
-        </div>
-      </nav>
-
-      {/* Auth banners */}
-      {sp.auth_success && (
-        <div className="bg-green-50 border-b border-green-100 px-6 py-2 text-sm text-green-700">
-          ✅ Gmail connected successfully. EthinOS can now send emails and read your calendar.
-        </div>
-      )}
-      {sp.auth_error && (
-        <div className="bg-red-50 border-b border-red-100 px-6 py-2 text-sm text-red-700">
-          ❌ Connection failed: {sp.auth_error}. Please try again.
-        </div>
-      )}
-
-      {/* Body */}
-      <div className="max-w-6xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 h-[calc(100vh-64px)]">
-
-        {/* Chat — takes full height */}
-        <div className="h-full min-h-0">
-          <ChatWindow />
-        </div>
-
-        {/* Sidebar */}
-        <div className="flex flex-col gap-4 overflow-y-auto pb-6">
-
-          {/* Date card */}
-          <div className="bg-white rounded-2xl border border-gray-100 px-5 py-4">
-            <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">Today</p>
-            <p className="text-sm font-medium text-gray-900">{today}</p>
-          </div>
-
-          {/* Agenda card */}
-          <div className="bg-white rounded-2xl border border-gray-100 px-5 py-4 flex-1">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-medium text-gray-900">Upcoming</p>
-              <span className="text-xs text-gray-400">Next 3 days</span>
-            </div>
-
-            {!isConnected ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-gray-400 mb-3">Connect Gmail to see your calendar</p>
-                <Link
-                  href="/api/auth/google"
-                  className="text-xs px-4 py-2 rounded-full bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-                >
-                  Connect Gmail
-                </Link>
-              </div>
-            ) : events.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-6">No upcoming events</p>
+          <div className="nav-right">
+            {isConnected ? (
+              <>
+                <div className="status-dot">
+                  <span className="dot-green" />
+                  <span>{session.userEmail ?? 'Gmail connected'}</span>
+                </div>
+                <form action="/api/auth/google" method="POST" style={{ display: 'inline' }}>
+                  <button type="submit" className="btn-disconnect">Disconnect</button>
+                </form>
+              </>
             ) : (
-              <div className="space-y-3">
-                {events.map((event) => (
-                  <EventCard key={event.id} event={event} />
-                ))}
-              </div>
+              <Link href="/api/auth/google" className="btn-connect">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                </svg>
+                Connect Gmail
+              </Link>
             )}
           </div>
+        </nav>
 
-          {/* Quick actions */}
-          <div className="bg-white rounded-2xl border border-gray-100 px-5 py-4">
-            <p className="text-sm font-medium text-gray-900 mb-3">Quick actions</p>
-            <div className="space-y-2">
-              {[
-                { label: '📰 Morning briefing', prompt: 'Give me my morning digital marketing news briefing' },
-                { label: '📅 Deadline check', prompt: 'What deadlines do I have in the next 2 days?' },
-                { label: '📬 Pending replies', prompt: 'Search my Gmail for emails I haven\'t replied to from this week' },
-              ].map((action) => (
-                <QuickActionButton key={action.label} label={action.label} prompt={action.prompt} />
-              ))}
+        {/* Banners */}
+        {sp.auth_success && (
+          <div className="banner banner-success">
+            ✓ Gmail connected — EthinOS can now send emails and read your calendar.
+          </div>
+        )}
+        {sp.auth_error && (
+          <div className="banner banner-error">
+            ✗ {sp.auth_error}
+          </div>
+        )}
+
+        {/* BODY */}
+        <div className="main-layout">
+
+          {/* CHAT */}
+          <div className="chat-area">
+            <div className="chat-header">
+              <p className="greeting">{greeting}, Ashi</p>
+              <h1 className="chat-title">What can I do for you <span>today?</span></h1>
+            </div>
+            <div className="chat-window-wrap">
+              <ChatWindow />
             </div>
           </div>
 
+          {/* SIDEBAR */}
+          <aside className="sidebar">
+
+            {/* AGENDA */}
+            <div className="sidebar-section">
+              <div className="section-label">
+                <span>Upcoming</span>
+                <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0, fontSize: '11px', color: '#CCC' }}>
+                  Next 3 days
+                </span>
+              </div>
+
+              {!isConnected ? (
+                <div className="connect-prompt">
+                  <p>Connect Gmail to see your calendar</p>
+                  <Link href="/api/auth/google" className="btn-connect" style={{ display: 'inline-flex', fontSize: '11px' }}>
+                    Connect Gmail
+                  </Link>
+                </div>
+              ) : events.length === 0 ? (
+                <p className="no-events">No upcoming events</p>
+              ) : (
+                <div>
+                  <div className="date-chip">{today}</div>
+                  {events.map((e) => (
+                    <div key={e.id} className="event-item">
+                      <div className="event-time-col">
+                        <div className="event-time">
+                          {e.isAllDay ? 'All day' : e.time.split('–')[0].trim()}
+                        </div>
+                      </div>
+                      <div className="event-dot" />
+                      <div className="event-info">
+                        <div className="event-title">{e.title}</div>
+                        <div className="event-date">{e.date}</div>
+                        {e.meetLink && (
+                          <a href={e.meetLink} target="_blank" rel="noopener noreferrer" className="event-meet">
+                            ↗ Join Meet
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* NEWS */}
+            <div className="sidebar-section news-scroll" style={{ flex: 1, overflowY: 'auto' }}>
+              <div className="section-label">
+                <span>Latest Tech News Today</span>
+              </div>
+              <NewsBriefing />
+            </div>
+
+          </aside>
         </div>
       </div>
-    </main>
-  );
-}
-
-// ─── Event Card ───────────────────────────────────────────────────────────────
-
-function EventCard({ event }: { event: any }) {
-  return (
-    <div className="flex gap-3 items-start">
-      <div className="w-1 rounded-full bg-blue-400 self-stretch flex-shrink-0 min-h-[36px]" />
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-gray-800 truncate">{event.title}</p>
-        <p className="text-xs text-gray-400 mt-0.5">{event.date}</p>
-        <p className="text-xs text-gray-500">{event.time}</p>
-        {event.meetLink && (
-          <a
-            href={event.meetLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-blue-500 hover:underline mt-0.5 inline-block"
-          >
-            Join Meet →
-          </a>
-        )}
-      </div>
-    </div>
+    </>
   );
 }

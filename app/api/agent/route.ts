@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import { client, tools, MODEL } from '@/lib/claude';
 import { SYSTEM_PROMPT } from '@/prompts/system';
 import {
@@ -10,22 +10,9 @@ import {
   getAuthenticatedClient,
 } from '@/lib/gmail';
 import { getUpcomingEvents } from '@/lib/calendar';
-import { getIronSession } from 'iron-session';
-import { cookies } from 'next/headers';
-
-// ─── Session Config ───────────────────────────────────────────────────────────
-
-const SESSION_OPTIONS = {
-  password: process.env.SESSION_SECRET!,
-  cookieName: 'ethinos_session',
-  cookieOptions: {
-    secure: process.env.NODE_ENV === 'production',
-  },
-};
+import { getSession } from '@/lib/session';
 
 // ─── Tool Executor ────────────────────────────────────────────────────────────
-// Maps Claude's tool_use calls to actual functions.
-// Returns a string result that gets fed back to Claude.
 
 async function executeTool(
   toolName: string,
@@ -35,28 +22,24 @@ async function executeTool(
   const auth = session.tokens ? getAuthenticatedClient(session.tokens) : null;
 
   switch (toolName) {
-    // ── Gmail: Send Email ──────────────────────────────────────────────────
     case 'send_email': {
       if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Gmail first.' });
       const result = await sendEmail(auth, toolInput.to, toolInput.subject, toolInput.body);
       return JSON.stringify(result);
     }
 
-    // ── Gmail: Read Thread ─────────────────────────────────────────────────
     case 'read_thread': {
       if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Gmail first.' });
       const result = await readThread(auth, toolInput.thread_id);
       return JSON.stringify(result);
     }
 
-    // ── Gmail: Search Emails ───────────────────────────────────────────────
     case 'search_emails': {
       if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Gmail first.' });
       const result = await searchEmails(auth, toolInput.query, toolInput.max_results ?? 5);
       return JSON.stringify(result);
     }
 
-    // ── Gmail: Schedule Follow-up ──────────────────────────────────────────
     case 'schedule_followup': {
       const result = scheduleFollowup(
         toolInput.thread_id,
@@ -68,36 +51,40 @@ async function executeTool(
       return JSON.stringify(result);
     }
 
-    // ── Calendar: Upcoming Events ──────────────────────────────────────────
     case 'get_upcoming_events': {
       if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Google first.' });
       const result = await getUpcomingEvents(auth, toolInput.days ?? 2);
-      // Return the pre-formatted string so Claude can summarise it directly
       return result.formatted ?? JSON.stringify(result);
     }
 
-    // ── Web: News Search ───────────────────────────────────────────────────
     case 'web_search_news': {
-      // Uses Claude's built-in web_search capability via a sub-call
-      // This keeps the news search clean and separate from the main loop
-      const searchResponse = await client.messages.create({
-        model: MODEL,
-        max_tokens: 1024,
-        tools: [{ type: 'web_search_20250305', name: 'web_search' } as any],
-        messages: [
-          {
-            role: 'user',
-            content: `Search for: ${toolInput.query}. Return a concise summary of the top 5 results with headlines and key points.`,
-          },
-        ],
-      });
+      // Uses Tavily search API — free tier at tavily.com (1000 searches/month)
+      // Sign up at tavily.com, get API key, add TAVILY_API_KEY to .env.local
+      try {
+        const res = await fetch('https://api.tavily.com/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            api_key: process.env.TAVILY_API_KEY!,
+            query: toolInput.query,
+            search_depth: 'basic',
+            max_results: 5,
+            include_answer: true,
+          }),
+        });
+        const data = await res.json();
 
-      const textBlocks = searchResponse.content
-        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-        .map((b) => b.text)
-        .join('\n');
+        // Format results as readable text for GPT to summarise
+        const results = (data.results ?? [])
+          .map((r: any, i: number) => `${i + 1}. ${r.title}\n   ${r.content?.slice(0, 300)}`)
+          .join('\n\n');
 
-      return textBlocks || 'No results found.';
+        return data.answer
+          ? `Summary: ${data.answer}\n\nSources:\n${results}`
+          : results || 'No results found.';
+      } catch (err: any) {
+        return `Search failed: ${err.message}`;
+      }
     }
 
     default:
@@ -106,80 +93,65 @@ async function executeTool(
 }
 
 // ─── Main Agent Loop ──────────────────────────────────────────────────────────
-// Implements the agentic loop:
-// User message → Claude → (tool call → result → Claude) × N → Final response
+// OpenAI's tool_use pattern:
+// finish_reason === 'tool_calls' → execute tools → append results → call again
+// finish_reason === 'stop'       → return final text
 
 async function runAgentLoop(
-  messages: Anthropic.MessageParam[],
+  messages: OpenAI.Chat.ChatCompletionMessageParam[],
   session: any
 ): Promise<{ response: string; toolsUsed: string[] }> {
   const toolsUsed: string[] = [];
   let currentMessages = [...messages];
-  const MAX_ITERATIONS = 8; // Safety limit
+  const MAX_ITERATIONS = 8;
 
   for (let i = 0; i < MAX_ITERATIONS; i++) {
-    const response = await client.messages.create({
+    const response = await client.chat.completions.create({
       model: MODEL,
-      max_tokens: 4096,
-      system: SYSTEM_PROMPT,
-      tools,
       messages: currentMessages,
+      tools,
+      tool_choice: 'auto',
     });
 
-    // ── Case 1: Claude is done — return the final text response ────────────
-    if (response.stop_reason === 'end_turn') {
-      const text = response.content
-        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-        .map((b) => b.text)
-        .join('\n');
-      return { response: text, toolsUsed };
+    const choice = response.choices[0];
+    const message = choice.message;
+
+    // ── Case 1: Final response — no more tool calls ────────────────────────
+    if (choice.finish_reason === 'stop') {
+      return {
+        response: message.content ?? '',
+        toolsUsed,
+      };
     }
 
-    // ── Case 2: Claude wants to use tools ──────────────────────────────────
-    if (response.stop_reason === 'tool_use') {
-      const toolUseBlocks = response.content.filter(
-        (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use'
-      );
+    // ── Case 2: GPT wants to call tools ───────────────────────────────────
+    if (choice.finish_reason === 'tool_calls' && message.tool_calls) {
+      // Append GPT's assistant message (with tool_calls) to history
+      currentMessages.push(message);
 
-      if (toolUseBlocks.length === 0) break;
+      // Execute each tool call and append results
+      for (const toolCall of message.tool_calls) {
+        const toolName = toolCall.function.name;
+        const toolInput = JSON.parse(toolCall.function.arguments);
 
-      // Add Claude's response (including tool_use blocks) to history
-      currentMessages.push({
-        role: 'assistant',
-        content: response.content,
-      });
+        toolsUsed.push(toolName);
+        console.log(`[Agent] Executing tool: ${toolName}`, toolInput);
 
-      // Execute each tool and collect results
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
+        const result = await executeTool(toolName, toolInput, session);
 
-      for (const toolUse of toolUseBlocks) {
-        toolsUsed.push(toolUse.name);
-        console.log(`[Agent] Executing tool: ${toolUse.name}`, toolUse.input);
-
-        const result = await executeTool(
-          toolUse.name,
-          toolUse.input as Record<string, any>,
-          session
-        );
-
-        toolResults.push({
-          type: 'tool_result',
-          tool_use_id: toolUse.id,
+        // OpenAI requires tool results in this exact shape
+        currentMessages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
           content: result,
         });
       }
 
-      // Feed tool results back to Claude
-      currentMessages.push({
-        role: 'user',
-        content: toolResults,
-      });
-
-      // Continue loop — Claude will process results and either respond or call more tools
+      // Continue loop — GPT will process results and respond
       continue;
     }
 
-    // ── Case 3: Unexpected stop reason ────────────────────────────────────
+    // ── Case 3: Unexpected finish reason ──────────────────────────────────
     break;
   }
 
@@ -194,22 +166,25 @@ async function runAgentLoop(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { messages } = body as { messages: Anthropic.MessageParam[] };
+    const { messages } = body as {
+      messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+    };
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json({ error: 'messages array is required' }, { status: 400 });
     }
 
-    // Load session to get OAuth tokens
-    const session = await getIronSession(await cookies(), SESSION_OPTIONS);
+    const session = await getSession();
 
-    // Run the agent loop
-    const { response, toolsUsed } = await runAgentLoop(messages, session);
+    // Prepend system prompt as OpenAI system message
+    const openAiMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      ...messages,
+    ];
 
-    return NextResponse.json({
-      response,
-      toolsUsed,
-    });
+    const { response, toolsUsed } = await runAgentLoop(openAiMessages, session);
+
+    return NextResponse.json({ response, toolsUsed });
   } catch (err: any) {
     console.error('[Agent Route] Error:', err.message);
     return NextResponse.json(

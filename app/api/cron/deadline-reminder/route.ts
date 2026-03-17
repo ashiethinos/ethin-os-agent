@@ -4,7 +4,6 @@ import { sendEmail, getAuthenticatedClient } from '@/lib/gmail';
 import { getUpcomingEvents } from '@/lib/calendar';
 import { getSession } from '@/lib/session';
 import { processPendingFollowups } from '@/lib/gmail';
-import Anthropic from '@anthropic-ai/sdk';
 
 // ─── GET /api/cron/deadline-reminder ─────────────────────────────────────────
 // Called at 9:00 AM daily by Vercel Cron
@@ -47,14 +46,16 @@ export async function GET(req: NextRequest) {
       month: 'long',
     });
 
-    // ── Step 2: Ask Claude to format the digest ───────────────────────────
-    // Even if there are no events, Claude will respond gracefully
-    const formatResponse = await client.messages.create({
+    // ── Step 2: Ask the model to format the digest ───────────────────────
+    // Even if there are no events, it should respond gracefully.
+    const formatResponse = await client.chat.completions.create({
       model: MODEL,
-      max_tokens: 1024,
-      system: `You are EthinOS, the AI Chief of Staff for Ashi Singh at Ethinos Digital Marketing Agency.
-Format calendar data into a clean, scannable morning digest. Be concise and actionable.`,
       messages: [
+        {
+          role: 'system',
+          content: `You are EthinOS, the AI Chief of Staff for Ashi Singh at Ethinos Digital Marketing Agency.
+Format calendar data into a clean, scannable morning digest. Be concise and actionable.`,
+        },
         {
           role: 'user',
           content: `Today is ${today}. Here are the upcoming calendar events for the next 2 days:
@@ -81,12 +82,10 @@ DIGEST_END
 If there are no events at all, still use the format but mention it's a clear day.`,
         },
       ],
+      temperature: 0.2,
     });
 
-    const rawDigest = formatResponse.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n');
+    const rawDigest = formatResponse.choices[0]?.message?.content ?? '';
 
     // ── Step 3: Process pending follow-up emails ──────────────────────────
     let followupsProcessed = 0;
