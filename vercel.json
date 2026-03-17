@@ -1,0 +1,12 @@
+{
+    "crons": [
+      {
+        "path": "/api/cron/morning-briefing",
+        "schedule": "0 2 * * *"
+      },
+      {
+        "path": "/api/cron/deadline-reminder",
+        "schedule": "30 3 * * *"
+      }
+    ]
+  }
