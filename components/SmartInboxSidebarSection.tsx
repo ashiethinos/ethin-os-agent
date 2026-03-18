@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-type CategoryKey = 'respond_fast' | 'timeline_approaching' | 'important' | 'low_priority';
+type CategoryKey = 'deadline_approaching' | 'respond_on_priority' | 'waiting_for_response';
 
 type Email = {
   id: string;
@@ -21,6 +21,7 @@ type Email = {
     summary: string;
     suggestedAction: string;
     senderContext: string;
+    isSpamOrMarketing: boolean;
   };
 };
 
@@ -28,13 +29,12 @@ type InboxPayload =
   | { success: true; counts: Record<CategoryKey, number>; buckets: Record<CategoryKey, Email[]> }
   | { error: string; detail?: string };
 
-const ORDER: CategoryKey[] = ['respond_fast', 'timeline_approaching', 'important', 'low_priority'];
+const ORDER: CategoryKey[] = ['deadline_approaching', 'respond_on_priority', 'waiting_for_response'];
 
 const LABELS: Record<CategoryKey, string> = {
-  respond_fast: '🔴 Respond Fast',
-  timeline_approaching: '⏳ Timeline Approaching',
-  important: '📌 Important',
-  low_priority: '💤 Low Priority',
+  deadline_approaching: 'Deadline Approaching',
+  respond_on_priority: 'Respond On Priority',
+  waiting_for_response: 'Waiting for Response',
 };
 
 function formatWhen(iso: string) {
@@ -48,17 +48,17 @@ function formatWhen(iso: string) {
 export default function SmartInboxSidebarSection() {
   const [data, setData] = useState<InboxPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  // Local-only dismissal so "already replied / no action needed" items disappear from the UI.
+  const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<Record<CategoryKey, boolean>>({
-    respond_fast: true,
-    timeline_approaching: true,
-    important: false,
-    low_priority: false,
+    deadline_approaching: true,
+    respond_on_priority: false,
+    waiting_for_response: false,
   });
   const [showMore, setShowMore] = useState<Record<CategoryKey, boolean>>({
-    respond_fast: false,
-    timeline_approaching: false,
-    important: false,
-    low_priority: false,
+    deadline_approaching: false,
+    respond_on_priority: false,
+    waiting_for_response: false,
   });
 
   async function load() {
@@ -88,6 +88,10 @@ export default function SmartInboxSidebarSection() {
 
   function sendToAgent(prompt: string) {
     window.dispatchEvent(new CustomEvent('ethinos:quickprompt', { detail: prompt }));
+  }
+
+  function dismissMessage(id: string) {
+    setDismissedIds(prev => ({ ...prev, [id]: true }));
   }
 
   return (
@@ -241,7 +245,7 @@ export default function SmartInboxSidebarSection() {
       {buckets && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {ORDER.map((k) => {
-            const list = buckets[k] ?? [];
+            const list = (buckets[k] ?? []).filter(m => !dismissedIds[m.id]);
             const limit = showMore[k] ? 10 : 3;
             const top = list.slice(0, limit);
             const isOpen = open[k];
@@ -294,11 +298,13 @@ export default function SmartInboxSidebarSection() {
                                 className="si-btn-primary"
                                 onClick={() =>
                                   sendToAgent(
-                                    `Reply Now: Draft a reply to this Outlook email.\n` +
+                                    `Reply Now: Before drafting, ask me what I want to reply (key points).\n` +
                                       `MessageId: ${m.id}\n` +
                                       `ConversationId: ${m.conversationId}\n` +
                                       `From: ${m.from?.name} <${m.from?.email}>\n` +
                                       `Subject: ${m.subject}\n` +
+                                      `My intent: Please draft once I answer.\n` +
+                                      `PreviousEmailPreview: ${m.bodyPreview}\n` +
                                       `Instruction: `
                                   )
                                 }
@@ -306,19 +312,42 @@ export default function SmartInboxSidebarSection() {
                                 Reply Now
                               </button>
 
-                              <button
-                                className="si-btn-ghost"
-                                onClick={() =>
-                                  sendToAgent(
-                                    `Delegate via Teams: Please message ${m.from?.name} (${m.from?.email}) with a clear next step.\n` +
-                                      `RelatedEmailMessageId: ${m.id}\n` +
-                                      `Subject: ${m.subject}\n` +
-                                      `Instruction: `
-                                  )
-                                }
-                              >
-                                Delegate
-                              </button>
+                              {k !== 'deadline_approaching' && (
+                                <button
+                                  className="si-btn-ghost"
+                                  onClick={() =>
+                                    sendToAgent(
+                                      `Send a follow-up email via Outlook to ${m.from?.name} (${m.from?.email}).\n` +
+                                        `Goal: Request an update/response from them about this Outlook email thread.\n` +
+                                        `Ask: "Could you please confirm/update when you can deliver/act on this?"\n` +
+                                        `Keep it short (2-4 sentences), polite, and action-oriented.\n\n` +
+                                        `If the recipient email is missing/blank, resolve their email via resolve_contact using their name (${m.from?.name}) first.\n` +
+                                        `Thread context: ConversationId: ${m.conversationId}\n` +
+                                        `RelatedEmailMessageId: ${m.id}\n` +
+                                        `Original Subject: ${m.subject}\n` +
+                                        `PreviousEmailPreview: ${m.bodyPreview}\n\n` +
+                                        `Draft requirements:\n` +
+                                        `- First, call outlook_read_thread using the conversationId to understand context.\n` +
+                                        `- Then draft the reply using the exact email draft format: \n` +
+                                        `---\nTo: ...\nSubject: ...\n\nBody...\n---\n` +
+                                        `- End by asking: "Shall I send this, edit it, or schedule a follow-up?"\n` +
+                                        `Instruction: `
+                                    )
+                                  }
+                                >
+                                  Send a follow up
+                                </button>
+                              )}
+
+                                {k === 'waiting_for_response' && (
+                                  <button
+                                    className="si-btn-ghost"
+                                    onClick={() => dismissMessage(m.id)}
+                                    title="No reply needed for this item"
+                                  >
+                                    No Reply
+                                  </button>
+                                )}
 
                               {m.webLink && (
                                 <a className="si-btn-ghost" href={m.webLink} target="_blank" rel="noopener noreferrer">

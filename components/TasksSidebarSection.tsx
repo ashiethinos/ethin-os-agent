@@ -285,7 +285,7 @@ export default function TasksSidebarSection() {
                           )
                         }
                       >
-                        Nudge on Teams
+                        Send a follow up
                       </button>
                     )}
                   </div>

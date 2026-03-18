@@ -28,12 +28,14 @@ export interface OutlookMessage {
 }
 
 export interface EmailCategory {
-  category: 'respond_fast' | 'timeline_approaching' | 'important' | 'low_priority';
+  category: 'deadline_approaching' | 'respond_on_priority' | 'waiting_for_response';
   label: string;
   urgencyScore: number;
   summary: string;
   suggestedAction: string;
   senderContext: string;
+  // True when the message looks like spam/marketing and should not appear in Smart Inbox.
+  isSpamOrMarketing: boolean;
 }
 
 export interface CategorisedEmail extends OutlookMessage {

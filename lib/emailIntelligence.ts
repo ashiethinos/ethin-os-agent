@@ -3,10 +3,9 @@ import type { OutlookMessage, EmailCategory } from './outlook';
 type CategoryKey = EmailCategory['category'];
 
 const CATEGORY_META: Record<CategoryKey, Pick<EmailCategory, 'category' | 'label'>> = {
-  respond_fast: { category: 'respond_fast', label: 'Respond Fast' },
-  timeline_approaching: { category: 'timeline_approaching', label: 'Timeline Approaching' },
-  important: { category: 'important', label: 'Important but Not Urgent' },
-  low_priority: { category: 'low_priority', label: 'Low Priority' },
+  deadline_approaching: { category: 'deadline_approaching', label: 'Deadline Approaching' },
+  respond_on_priority: { category: 'respond_on_priority', label: 'Respond On Priority' },
+  waiting_for_response: { category: 'waiting_for_response', label: 'Waiting for Response' },
 };
 
 function clamp(n: number, min: number, max: number) {
@@ -54,6 +53,75 @@ function detectTimelineSignals(text: string): { score: number; signal?: string }
   return { score: 0 };
 }
 
+function detectSpamOrMarketing(text: string): boolean {
+  const t = text.toLowerCase();
+
+  // Don't treat auto-replies (OOO, "will respond as soon as", etc.) as spam/marketing.
+  if (detectAutoReply(t)) return false;
+
+  const indicators = [
+    'unsubscribe',
+    'opt out',
+    'manage preferences',
+    'view in browser',
+    'newsletter',
+    'mailing list',
+    'promo',
+    'promotion',
+    'promotional',
+    'special offer',
+    'limited time',
+    'sale',
+    'discount',
+    'coupon',
+    'deal',
+    'webinar',
+    'registration',
+    'act now',
+    'buy now',
+    'free trial',
+    'offer ends',
+    'congratulations',
+    'winner',
+    'selected you',
+    'reward',
+    'gift',
+    'gift card',
+    'today only',
+  ];
+
+  if (includesAny(t, indicators)) return true;
+
+  // Common marketing template patterns
+  if (/\b(to unsubscribe|click here to unsubscribe)\b/i.test(text)) return true;
+  if (/\b(you are receiving|why am i receiving)\b/i.test(text)) return true;
+  if (/\b(unlock|verify|confirm).{0,20}\b(account|email|subscription)\b/i.test(text) && /(newsletter|promo|offer|deal)/i.test(text)) {
+    return true;
+  }
+
+  return false;
+}
+
+function detectCompletionOrDone(text: string): boolean {
+  const t = text.toLowerCase();
+
+  const completionWords = ['done', 'completed', 'finished', 'resolved', 'closed'];
+  const taskContextWords = ['task', 'ticket', 'issue', 'work', 'deliverable', 'project', 'milestone', 'assignment', 'action'];
+
+  const hasCompletion = includesAny(t, completionWords);
+  const hasTaskContext = includesAny(t, taskContextWords);
+  if (hasCompletion && hasTaskContext) return true;
+
+  // Status-style / explicit confirmations
+  if (/\bstatus\b\s*[:=-]\s*(done|completed|finished|resolved|closed)\b/i.test(t)) return true;
+  if (/\b(marked|set)\b\s*(as\s*)?(done|complete|completed|finished|resolved|closed)\b/i.test(t)) return true;
+
+  // Direct completion claims that usually imply work context.
+  if (/\b(i|we)\b.*\b(have\s+)?(completed|finished|resolved|closed)\b/i.test(t) && hasTaskContext) return true;
+
+  return false;
+}
+
 function computeUrgencyScore(msg: OutlookMessage): { score: number; reasons: string[] } {
   const reasons: string[] = [];
   let score = 0;
@@ -97,16 +165,24 @@ function computeUrgencyScore(msg: OutlookMessage): { score: number; reasons: str
     reasons.push('FYI/promotional keywords');
   }
 
+  // If the email indicates the task/work is already completed, it should not be treated as “deadline approaching”.
+  // We intentionally cap the score so it stays out of the deadline/respond buckets.
+  if (detectCompletionOrDone(combined)) {
+    score = Math.min(score, 15);
+    reasons.push('Completion/Done signals');
+  }
+
   return { score: clamp(score, 0, 100), reasons };
 }
 
 export function categoriseOutlookEmail(msg: OutlookMessage): EmailCategory {
   const { score, reasons } = computeUrgencyScore(msg);
+  const combined = `${msg.subject}\n${msg.bodyPreview}`;
+  const isSpamOrMarketing = detectSpamOrMarketing(combined);
 
-  let category: CategoryKey = 'important';
-  if (score >= 65) category = 'respond_fast';
-  else if (score >= 45) category = 'timeline_approaching';
-  else if (score <= 18) category = 'low_priority';
+  let category: CategoryKey = 'waiting_for_response';
+  if (score >= 65) category = 'respond_on_priority';
+  else if (score >= 45) category = 'deadline_approaching';
 
   const meta = CATEGORY_META[category];
   const summary = msg.bodyPreview?.trim() ? msg.bodyPreview.trim() : '(No preview available)';
@@ -118,13 +194,11 @@ export function categoriseOutlookEmail(msg: OutlookMessage): EmailCategory {
   ].filter(Boolean);
 
   const suggestedAction =
-    category === 'respond_fast'
+    category === 'respond_on_priority'
       ? 'Reply now or delegate with a clear next step.'
-      : category === 'timeline_approaching'
+      : category === 'deadline_approaching'
         ? 'Confirm timeline, owners, and deliverables.'
-        : category === 'important'
-          ? 'Add to your queue; reply with a crisp plan.'
-          : 'Archive or skim later unless it becomes relevant.';
+        : 'Add to your queue; respond when you can with a crisp plan.';
 
   return {
     category: meta.category,
@@ -133,6 +207,7 @@ export function categoriseOutlookEmail(msg: OutlookMessage): EmailCategory {
     summary,
     suggestedAction,
     senderContext: senderContextParts.join(' · '),
+    isSpamOrMarketing,
   };
 }
 

@@ -12,29 +12,29 @@ export async function GET() {
 
     const messages = await fetchInbox(tok.accessToken, 100);
 
-    const withCat = messages.map(m => ({
-      ...m,
-      categorisation: categoriseOutlookEmail(m),
-    }));
-
     const buckets = {
-      respond_fast: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
-      timeline_approaching: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
-      important: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
-      low_priority: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
+      deadline_approaching: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
+      respond_on_priority: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
+      waiting_for_response: [] as Array<OutlookMessage & { categorisation: ReturnType<typeof categoriseOutlookEmail> }>,
     };
 
-    for (const m of withCat) {
-      buckets[m.categorisation.category].push(m);
+    for (const m of messages) {
+      const categorisation = categoriseOutlookEmail(m);
+      // Skip spam/marketing so it never appears in Smart Inbox.
+      if (categorisation.isSpamOrMarketing) continue;
+
+      buckets[categorisation.category].push({
+        ...m,
+        categorisation,
+      });
     }
 
     return NextResponse.json({
       success: true,
       counts: {
-        respond_fast: buckets.respond_fast.length,
-        timeline_approaching: buckets.timeline_approaching.length,
-        important: buckets.important.length,
-        low_priority: buckets.low_priority.length,
+        deadline_approaching: buckets.deadline_approaching.length,
+        respond_on_priority: buckets.respond_on_priority.length,
+        waiting_for_response: buckets.waiting_for_response.length,
       },
       buckets,
     });

@@ -105,13 +105,35 @@ export default function ChatWindow() {
   }
 
   function parseDraftEmail(text: string): PendingEmail | null {
-    const toMatch = text.match(/To:\s*(.+)/i);
-    const subjectMatch = text.match(/Subject:\s*(.+)/i);
-    const bodyMatch = text.match(/---\n([\s\S]+?)\n---/);
-    if (toMatch && subjectMatch && bodyMatch) {
-      return { to: toMatch[1].trim(), subject: subjectMatch[1].trim(), body: bodyMatch[1].trim() };
-    }
-    return null;
+    // The agent should output email drafts like:
+    // ---
+    // To: someone@domain.com
+    // Subject: ...
+    //
+    // Body...
+    // ---
+    const blockMatch = text.match(/---\s*\n([\s\S]*?)\n---/);
+    if (!blockMatch) return null;
+
+    const block = blockMatch[1].replace(/\r/g, '');
+    const lines = block.split('\n');
+
+    const toLineIndex = lines.findIndex(l => /^To:\s*/i.test(l));
+    const subjectLineIndex = lines.findIndex(l => /^Subject:\s*/i.test(l));
+    if (toLineIndex === -1 || subjectLineIndex === -1) return null;
+
+    const to = lines[toLineIndex].replace(/^To:\s*/i, '').trim();
+    const subject = lines[subjectLineIndex].replace(/^Subject:\s*/i, '').trim();
+
+    // Body is everything after Subject line.
+    let body = lines.slice(subjectLineIndex + 1).join('\n').trim();
+
+    // Some agent outputs accidentally include extra "MESSAGE / To / Subject" headers in the body.
+    body = body.replace(/^\s*MESSAGE\s*\n?/i, '');
+    body = body.replace(/^\s*To:\s*.*\n?/i, '');
+    body = body.replace(/^\s*Subject:\s*.*\n?/i, '');
+
+    return { to, subject, body: body.trim() };
   }
 
   async function handleEmailConfirmed(edited: PendingEmail) {
