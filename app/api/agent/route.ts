@@ -101,6 +101,26 @@ async function runAgentLoop(
   messages: OpenAI.Chat.ChatCompletionMessageParam[],
   session: any
 ): Promise<{ response: string; toolsUsed: string[] }> {
+  function parseToolArguments(args: unknown): Record<string, any> {
+    if (args == null) return {};
+    if (typeof args === 'object') return args as Record<string, any>;
+    if (typeof args !== 'string') return {};
+
+    const trimmed = args.trim();
+    if (!trimmed) return {};
+
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, any>) : {};
+    } catch (e: any) {
+      console.warn('[Agent] Failed to parse tool arguments, using empty object.', {
+        error: e?.message ?? String(e),
+        argsPreview: trimmed.slice(0, 500),
+      });
+      return {};
+    }
+  }
+
   const toolsUsed: string[] = [];
   let currentMessages = [...messages];
   const MAX_ITERATIONS = 8;
@@ -131,8 +151,13 @@ async function runAgentLoop(
 
       // Execute each tool call and append results
       for (const toolCall of message.tool_calls) {
+        if (toolCall.type !== 'function') {
+          console.warn('[Agent] Skipping unsupported tool call type.', { type: toolCall.type });
+          continue;
+        }
+
         const toolName = toolCall.function.name;
-        const toolInput = JSON.parse(toolCall.function.arguments);
+        const toolInput = parseToolArguments(toolCall.function.arguments);
 
         toolsUsed.push(toolName);
         console.log(`[Agent] Executing tool: ${toolName}`, toolInput);
