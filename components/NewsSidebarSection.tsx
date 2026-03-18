@@ -14,8 +14,8 @@ export default function NewsSidebarSection() {
   const [currentTopic, setCurrentTopic] = useState<string>('');
 
   const title = currentTopic
-    ? `Easy news about ${shortenTopic(currentTopic)}`
-    : 'Easy tech and marketing news';
+    ? `Industry insight: ${shortenTopic(currentTopic)}`
+    : 'Industry insight';
 
   return (
     <>

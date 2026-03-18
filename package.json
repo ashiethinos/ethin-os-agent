@@ -10,15 +10,22 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.79.0",
+    "@azure/msal-node": "^5.1.0",
+    "@microsoft/microsoft-graph-client": "^3.0.7",
     "googleapis": "^171.4.0",
     "iron-session": "^8.0.4",
+    "isomorphic-fetch": "^3.0.0",
+    "mongodb": "^7.1.0",
     "next": "16.1.7",
     "node-cron": "^4.2.1",
     "openai": "^6.31.0",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@microsoft/microsoft-graph-types": "^2.43.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/node-cron": "^3.0.11",

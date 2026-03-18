@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     });
 
     const searchData = await searchRes.json();
+    // console.log("Tavily response:", searchData);
 
     const rawResults = (searchData.results ?? [])
       .map((r: any, i: number) =>
@@ -40,9 +41,9 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Step 2: GPT-4o synthesises into structured JSON ───────────────────
-    const gptRes = await client.chat.completions.create({
+    const gptRes = await client.responses.create({
       model: MODEL,
-      messages: [
+      input: [
         {
           role: 'system',
           content: `You are a sharp industry analyst. Extract and synthesise the most important news stories.
@@ -75,7 +76,7 @@ Include 4-5 items. Items must be real news from the search results, not made up.
       temperature: 0.3,
     });
 
-    const raw = gptRes.choices[0].message.content ?? '{}';
+    const raw = gptRes.output_text ?? '{}';
 
     // Strip any accidental markdown fences
     const cleaned = raw.replace(/```json|```/g, '').trim();

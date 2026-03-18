@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import ConfirmEmailModal from './ConfirmEmailModal';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface Message {
   id: string;
@@ -14,12 +16,17 @@ interface Message {
 interface PendingEmail { to: string; subject: string; body: string; }
 
 const TOOL_LABELS: Record<string, string> = {
-  send_email: '📧 Sending email',
-  read_thread: '📬 Reading thread',
-  search_emails: '🔍 Searching Gmail',
-  schedule_followup: '⏰ Scheduling follow-up',
-  get_upcoming_events: '📅 Checking calendar',
+  outlook_send_email: '📧 Sending email (Outlook)',
+  outlook_read_thread: '📬 Reading conversation (Outlook)',
+  outlook_search_emails: '🔍 Searching email (Outlook)',
+  outlook_schedule_email: '⏰ Scheduling email (draft)',
+  resolve_contact: '👤 Resolving contact',
+  teams_send_message: '💬 Sending Teams message',
+  teams_schedule_meeting: '🗓️ Scheduling Teams meeting',
   web_search_news: '🌐 Searching web',
+  create_task: '✅ Creating task',
+  list_tasks: '🧾 Listing tasks',
+  update_task_status: '✍️ Updating task',
 };
 
 const QUICK_PROMPTS = [
@@ -227,8 +234,37 @@ export default function ChatWindow() {
           border-radius: 14px;
           font-size: 13px;
           line-height: 1.65;
-          white-space: pre-wrap;
           word-break: break-word;
+        }
+
+        .bubble .md { white-space: pre-wrap; }
+        .bubble .md > *:first-child { margin-top: 0; }
+        .bubble .md > *:last-child { margin-bottom: 0; }
+        .bubble .md p { margin: 0 0 10px; }
+        .bubble .md ul, .bubble .md ol { margin: 0 0 10px 18px; padding: 0; }
+        .bubble .md li { margin: 3px 0; }
+        .bubble .md strong { font-weight: 800; }
+        .bubble .md a { color: inherit; text-decoration: underline; }
+        .bubble .md code {
+          font-family: 'DM Mono', monospace;
+          font-size: 12px;
+          background: rgba(17,24,39,0.06);
+          border: 1px solid rgba(17,24,39,0.10);
+          padding: 1px 6px;
+          border-radius: 8px;
+        }
+        .bubble .md pre {
+          background: rgba(17,24,39,0.06);
+          border: 1px solid rgba(17,24,39,0.10);
+          border-radius: 12px;
+          padding: 10px;
+          overflow: auto;
+          margin: 0 0 10px;
+        }
+        .bubble .md pre code {
+          background: transparent;
+          border: none;
+          padding: 0;
         }
 
         .bubble.agent {
@@ -415,7 +451,24 @@ export default function ChatWindow() {
                     ))}
                   </div>
                 )}
-                <div className={`bubble ${msg.role === 'user' ? 'user-b' : 'agent'}`}>{msg.content}</div>
+                <div className={`bubble ${msg.role === 'user' ? 'user-b' : 'agent'}`}>
+                  {msg.role === 'assistant' ? (
+                    <div className="md">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                          a: ({ node, ...props }) => (
+                            <a {...props} target="_blank" rel="noopener noreferrer" />
+                          ),
+                        }}
+                      >
+                        {msg.content}
+                      </ReactMarkdown>
+                    </div>
+                  ) : (
+                    <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</span>
+                  )}
+                </div>
                 <span className="mtime">
                   {msg.timestamp.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
                 </span>

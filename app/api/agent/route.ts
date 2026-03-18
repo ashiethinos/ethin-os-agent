@@ -6,11 +6,14 @@ import {
   sendEmail,
   readThread,
   searchEmails,
-  scheduleFollowup,
-  getAuthenticatedClient,
-} from '@/lib/gmail';
-import { getUpcomingEvents } from '@/lib/calendar';
+  scheduleEmail,
+  createTeamsMeetingEvent,
+} from '@/lib/outlook';
+import { resolveContact, formatContactsForAgent } from '@/lib/contacts';
 import { getSession } from '@/lib/session';
+import { createTask, getTasks, updateTaskStatus, TaskStatus } from '@/lib/tasks';
+import { sendTeamsMessage } from '@/lib/teams';
+import { getMicrosoftAccessToken } from '@/lib/microsoftToken';
 
 // ─── Tool Executor ────────────────────────────────────────────────────────────
 
@@ -19,42 +22,82 @@ async function executeTool(
   toolInput: Record<string, any>,
   session: any
 ): Promise<string> {
-  const auth = session.tokens ? getAuthenticatedClient(session.tokens) : null;
+  const tok = await getMicrosoftAccessToken(session);
+  const accessToken = tok.success ? tok.accessToken : undefined;
 
   switch (toolName) {
-    case 'send_email': {
-      if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Gmail first.' });
-      const result = await sendEmail(auth, toolInput.to, toolInput.subject, toolInput.body);
-      return JSON.stringify(result);
-    }
-
-    case 'read_thread': {
-      if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Gmail first.' });
-      const result = await readThread(auth, toolInput.thread_id);
-      return JSON.stringify(result);
-    }
-
-    case 'search_emails': {
-      if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Gmail first.' });
-      const result = await searchEmails(auth, toolInput.query, toolInput.max_results ?? 5);
-      return JSON.stringify(result);
-    }
-
-    case 'schedule_followup': {
-      const result = scheduleFollowup(
-        toolInput.thread_id,
-        toolInput.days,
-        toolInput.recipient,
-        toolInput.followup_subject,
-        toolInput.followup_body
+    case 'outlook_send_email': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+      const result = await sendEmail(
+        accessToken,
+        toolInput.to,
+        toolInput.subject,
+        toolInput.body,
+        toolInput.reply_to_message_id
       );
       return JSON.stringify(result);
     }
 
-    case 'get_upcoming_events': {
-      if (!auth) return JSON.stringify({ error: 'Not authenticated. Please connect Google first.' });
-      const result = await getUpcomingEvents(auth, toolInput.days ?? 2);
-      return result.formatted ?? JSON.stringify(result);
+    case 'outlook_read_thread': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+      const result = await readThread(accessToken, toolInput.conversation_id);
+      return JSON.stringify(result);
+    }
+
+    case 'outlook_search_emails': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+      const result = await searchEmails(accessToken, toolInput.query, toolInput.max_results ?? 5);
+      return JSON.stringify(result);
+    }
+
+    case 'outlook_schedule_email': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+      const sendAt = new Date(toolInput.send_at);
+      const result = await scheduleEmail(accessToken, toolInput.to, toolInput.subject, toolInput.body, sendAt);
+      return JSON.stringify(result);
+    }
+
+    case 'teams_schedule_meeting': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+
+      const start = new Date(toolInput.start);
+      const end = new Date(toolInput.end);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        return JSON.stringify({ success: false, error: 'Invalid start/end time. Provide ISO or a clear date-time.' });
+      }
+
+      const result = await createTeamsMeetingEvent(accessToken, {
+        subject: toolInput.subject,
+        start: { dateTime: start.toISOString(), timeZone: 'Asia/Kolkata' },
+        end: { dateTime: end.toISOString(), timeZone: 'Asia/Kolkata' },
+        attendees: Array.isArray(toolInput.attendees)
+          ? toolInput.attendees.map((email: string) => ({ email }))
+          : undefined,
+        body: toolInput.agenda,
+        isOnlineMeeting: true,
+      });
+
+      return JSON.stringify(result);
+    }
+
+    case 'resolve_contact': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+      const result = await resolveContact(accessToken, toolInput.name, toolInput.hint);
+      if (!result.success) return JSON.stringify(result);
+      return JSON.stringify({
+        success: true,
+        contacts: result.contacts,
+        formatted: formatContactsForAgent(result.contacts ?? []),
+      });
+    }
+
+    case 'teams_send_message': {
+      if (!accessToken) return JSON.stringify({ error: tok.success ? 'Not authenticated.' : tok.error });
+      const result = await sendTeamsMessage(accessToken, {
+        toUserEmail: toolInput.to_user_email,
+        message: toolInput.message,
+      });
+      return JSON.stringify(result);
     }
 
     case 'web_search_news': {
@@ -85,6 +128,41 @@ async function executeTool(
       } catch (err: any) {
         return `Search failed: ${err.message}`;
       }
+    }
+
+    case 'create_task': {
+      if (!session.userEmail) return JSON.stringify({ error: 'No user email in session. Please sign in again.' });
+      const result = await createTask({
+        ownerEmail: session.userEmail,
+        title: toolInput.title,
+        assignedTo: toolInput.assigned_to,
+        assignedEmail: toolInput.assigned_email,
+        dueDate: toolInput.due_date,
+        linkedEmailId: toolInput.linked_email_id,
+        notes: toolInput.notes,
+      });
+      return JSON.stringify(result);
+    }
+
+    case 'list_tasks': {
+      if (!session.userEmail) return JSON.stringify({ error: 'No user email in session. Please sign in again.' });
+      const status = toolInput.status as TaskStatus | undefined;
+      const result = await getTasks({
+        ownerEmail: session.userEmail,
+        status,
+        limit: toolInput.limit,
+      });
+      return JSON.stringify(result);
+    }
+
+    case 'update_task_status': {
+      if (!session.userEmail) return JSON.stringify({ error: 'No user email in session. Please sign in again.' });
+      const result = await updateTaskStatus({
+        ownerEmail: session.userEmail,
+        taskId: toolInput.task_id,
+        status: toolInput.status as TaskStatus,
+      });
+      return JSON.stringify(result);
     }
 
     default:

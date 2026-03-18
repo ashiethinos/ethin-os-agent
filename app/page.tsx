@@ -1,8 +1,10 @@
 import { getSession } from '@/lib/session';
-import { getUpcomingEvents } from '@/lib/calendar';
-import { getAuthenticatedClient } from '@/lib/gmail';
 import ChatWindow from '@/components/ChatWindow';
 import NewsSidebarSection from '@/components/NewsSidebarSection';
+import SmartInboxSidebarSection from '@/components/SmartInboxSidebarSection';
+import TasksSidebarSection from '@/components/TasksSidebarSection';
+import QuickPromptButton from '@/components/QuickPromptButton';
+import MeetingsSidebarSection from '@/components/MeetingsSidebarSection';
 import Link from 'next/link';
 
 export default async function HomePage({
@@ -12,16 +14,7 @@ export default async function HomePage({
 }) {
   const sp = await searchParams;
   const session = await getSession();
-  const isConnected = Boolean(session.tokens?.access_token);
-
-  let events: any[] = [];
-  if (isConnected && session.tokens) {
-    try {
-      const auth = getAuthenticatedClient(session.tokens);
-      const result = await getUpcomingEvents(auth, 3);
-      events = result.events ?? [];
-    } catch {}
-  }
+  const isMicrosoftConnected = Boolean(session.tokens?.accessToken || session.tokens?.msRefreshToken);
 
   const now = new Date();
 
@@ -59,7 +52,9 @@ export default async function HomePage({
 
         body {
           font-family: 'DM Sans', sans-serif;
-          background: #F7F6F3;
+          background: radial-gradient(1200px 600px at 15% 10%, rgba(37,99,235,0.12), transparent 60%),
+                      radial-gradient(900px 500px at 80% 0%, rgba(16,185,129,0.10), transparent 55%),
+                      #F7F6F3;
           color: #1A1A1A;
           min-height: 100vh;
         }
@@ -173,7 +168,7 @@ export default async function HomePage({
         /* ── MAIN LAYOUT ── */
         .main-layout {
           display: grid;
-          grid-template-columns: 1fr 340px;
+          grid-template-columns: 1fr 390px;
           gap: 0;
           height: 100%;
           overflow: hidden;
@@ -183,7 +178,7 @@ export default async function HomePage({
         .chat-area {
           display: flex;
           flex-direction: column;
-          background: #F7F6F3;
+          background: transparent;
           padding: 24px;
           gap: 16px;
           overflow: hidden;
@@ -221,26 +216,58 @@ export default async function HomePage({
           border-radius: 12px;
           border: 1px solid #E8E6E1;
           overflow: hidden;
+          box-shadow: 0 18px 50px rgba(17,24,39,0.08);
         }
 
         /* ── SIDEBAR ── */
         .sidebar {
           border-left: 1px solid #E8E6E1;
-          background: #FFFFFF;
+          background: rgba(255,255,255,0.75);
+          backdrop-filter: blur(16px);
           display: flex;
           flex-direction: column;
           overflow: hidden;
         }
 
-        .sidebar-section {
-          padding: 20px;
-          border-bottom: 1px solid #F0EEE9;
-        }
-
-        .sidebar-section:last-child {
-          border-bottom: none;
+        .sidebar-scroll {
           flex: 1;
           overflow-y: auto;
+          padding: 16px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+
+        .sidebar-card {
+          border: 1px solid rgba(231,229,228,0.9);
+          background: rgba(255,255,255,0.9);
+          border-radius: 16px;
+          padding: 14px;
+          box-shadow: 0 10px 30px rgba(17,24,39,0.07);
+        }
+
+        .sidebar-card.accent-inbox {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(37,99,235,0.14), transparent 60%),
+            rgba(255,255,255,0.9);
+        }
+
+        .sidebar-card.accent-tasks {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(245,158,11,0.14), transparent 60%),
+            rgba(255,255,255,0.9);
+        }
+
+        .sidebar-card.accent-meet {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(16,185,129,0.14), transparent 60%),
+            rgba(255,255,255,0.9);
+        }
+
+        .sidebar-card.accent-insight {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(168,85,247,0.14), transparent 60%),
+            rgba(255,255,255,0.9);
         }
 
         .section-label {
@@ -253,6 +280,30 @@ export default async function HomePage({
           display: flex;
           align-items: center;
           justify-content: space-between;
+        }
+
+        .mini-btn {
+          font-size: 11px;
+          border: 1px solid #E5E7EB;
+          background: rgba(255,255,255,0.9);
+          color: #374151;
+          cursor: pointer;
+          padding: 6px 10px;
+          border-radius: 10px;
+          font-weight: 700;
+          transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+        }
+
+        .mini-btn:hover {
+          transform: translateY(-1px);
+          border-color: #BFDBFE;
+          box-shadow: 0 10px 20px rgba(37,99,235,0.12);
+        }
+
+        .mini-muted {
+          font-size: 12px;
+          color: #9CA3AF;
+          line-height: 1.45;
         }
 
         /* ── AGENDA ── */
@@ -383,26 +434,27 @@ export default async function HomePage({
           </div>
 
           <div className="nav-right">
-            {isConnected ? (
+            {isMicrosoftConnected ? (
               <>
                 <div className="status-dot">
                   <span className="dot-green" />
-                  <span>{session.userEmail ?? 'Gmail connected'}</span>
+                  <span>
+                    {session.userEmail ??
+                      'Microsoft connected'}
+                  </span>
                 </div>
-                <form action="/api/auth/google" method="POST" style={{ display: 'inline' }}>
-                  <button type="submit" className="btn-disconnect">Disconnect</button>
-                </form>
+                {isMicrosoftConnected && (
+                  <form action="/api/auth/microsoft" method="POST" style={{ display: 'inline' }}>
+                    <button type="submit" className="btn-disconnect">Disconnect Microsoft</button>
+                  </form>
+                )}
               </>
             ) : (
-              <Link href="/api/auth/google" className="btn-connect">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                </svg>
-                Connect Gmail
-              </Link>
+              <>
+                <Link href="/api/auth/microsoft" className="btn-connect">
+                  Connect Outlook / Teams
+                </Link>
+              </>
             )}
           </div>
         </nav>
@@ -410,7 +462,7 @@ export default async function HomePage({
         {/* Banners */}
         {sp.auth_success && (
           <div className="banner banner-success">
-            ✓ Gmail connected — EthinOS can now send emails and read your calendar.
+            ✓ Connected — EthinOS can now access enabled services.
           </div>
         )}
         {sp.auth_error && (
@@ -435,59 +487,54 @@ export default async function HomePage({
 
           {/* SIDEBAR */}
           <aside className="sidebar">
-
-            {/* AGENDA */}
-            <div className="sidebar-section">
-              <div className="section-label">
-                <span>Upcoming</span>
-                <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0, fontSize: '11px', color: '#CCC' }}>
-                  Next 3 days
-                </span>
+            <div className="sidebar-scroll">
+              {/* 1) SMART INBOX */}
+              <div className="sidebar-card accent-inbox">
+                {isMicrosoftConnected ? (
+                  <SmartInboxSidebarSection />
+                ) : (
+                  <>
+                    <div className="section-label">
+                      <span>Smart Inbox</span>
+                    </div>
+                    <p className="mini-muted">Connect Outlook/Teams to see deadlines, priority replies, and follow-ups.</p>
+                  </>
+                )}
               </div>
 
-              {!isConnected ? (
-                <div className="connect-prompt">
-                  <p>Connect Gmail to see your calendar</p>
-                  <Link href="/api/auth/google" className="btn-connect" style={{ display: 'inline-flex', fontSize: '11px' }}>
-                    Connect Gmail
-                  </Link>
-                </div>
-              ) : events.length === 0 ? (
-                <p className="no-events">No upcoming events</p>
-              ) : (
-                <div>
-                  <div className="date-chip">{today}</div>
-                  {events.map((e) => (
-                    <div key={e.id} className="event-item">
-                      <div className="event-time-col">
-                        <div className="event-time">
-                          {e.isAllDay ? 'All day' : e.time.split('–')[0].trim()}
-                        </div>
-                      </div>
-                      <div className="event-dot" />
-                      <div className="event-info">
-                        <div className="event-title">{e.title}</div>
-                        <div className="event-date">{e.date}</div>
-                        {e.meetLink && (
-                          <a href={e.meetLink} target="_blank" rel="noopener noreferrer" className="event-meet">
-                            ↗ Join Meet
-                          </a>
-                        )}
-                      </div>
+              {/* 2) TASKS IN HAND */}
+              <div className="sidebar-card accent-tasks">
+                {isMicrosoftConnected ? (
+                  <TasksSidebarSection />
+                ) : (
+                  <>
+                    <div className="section-label">
+                      <span>Tasks in hand</span>
                     </div>
-                  ))}
+                    <p className="mini-muted">Connect Microsoft to manage tasks and nudges.</p>
+                  </>
+                )}
+              </div>
+
+              {/* 3) SCHEDULE A MEET */}
+              <div className="sidebar-card accent-meet">
+                <div className="section-label">
+                  <span>Schedule a meet</span>
+                  <QuickPromptButton
+                    className="mini-btn"
+                    prompt={"What's on my calendar today? Give me a short agenda with times and meeting names."}
+                  >
+                    Today
+                  </QuickPromptButton>
                 </div>
-              )}
-            </div>
+                <MeetingsSidebarSection />
+              </div>
 
-            {/* NEWS */}
-            <div
-              className="sidebar-section news-scroll"
-              style={{ flex: 1, overflowY: 'auto' }}
-            >
-              <NewsSidebarSection />
+              {/* 4) INDUSTRY INSIGHT */}
+              <div className="sidebar-card accent-insight">
+                <NewsSidebarSection />
+              </div>
             </div>
-
           </aside>
         </div>
       </div>

@@ -1,17 +1,35 @@
 import { getIronSession, IronSession } from 'iron-session';
 import { cookies } from 'next/headers';
-import { Credentials } from 'google-auth-library';
 
 // ─── Session Shape ────────────────────────────────────────────────────────────
 
 export interface SessionData {
-  tokens?: Credentials;       // Google OAuth tokens
-  userEmail?: string;         // Connected Gmail address
+  tokens?: {
+    // Google OAuth tokens (google-auth-library)
+    access_token?: string;
+    refresh_token?: string;
+    expiry_date?: number;
+    scope?: string;
+    token_type?: string;
+    id_token?: string;
+
+    // Microsoft tokens (msal)
+    accessToken?: string;
+    // store as ms epoch (or Date/string from older sessions)
+    expiresOn?: number | Date | string;
+    msRefreshToken?: string;
+    msalCache?: string;
+    msAccount?: any;
+    account?: any;
+
+    // Allow additional provider fields
+    [key: string]: any;
+  };
+  userEmail?: string;
+  userName?: string;
 }
 
 // ─── Session Config ───────────────────────────────────────────────────────────
-// Single source of truth — import this everywhere instead of
-// copy-pasting the config object across routes.
 
 export const SESSION_OPTIONS = {
   password: process.env.SESSION_SECRET!,
@@ -24,22 +42,14 @@ export const SESSION_OPTIONS = {
   },
 };
 
-// ─── Get Session ──────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 export async function getSession(): Promise<IronSession<SessionData>> {
   return getIronSession<SessionData>(await cookies(), SESSION_OPTIONS);
 }
 
-// ─── Auth Guard ───────────────────────────────────────────────────────────────
-// Returns tokens if authenticated, null if not.
-// Use in API routes that require Gmail / Calendar access.
-//
-// Usage:
-//   const tokens = await requireAuth();
-//   if (!tokens) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-export async function requireAuth(): Promise<Credentials | null> {
+export async function requireAuth(): Promise<string | null> {
   const session = await getSession();
-  if (!session.tokens?.access_token) return null;
-  return session.tokens;
+  const token = session.tokens?.access_token ?? session.tokens?.accessToken;
+  return token ?? null;
 }
