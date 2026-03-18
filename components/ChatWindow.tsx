@@ -456,6 +456,59 @@ export default function ChatWindow() {
           margin-top: 6px;
           font-family: 'DM Mono', monospace;
         }
+
+        /* Dark theme overrides */
+        html[data-theme='dark'] .cw {
+          background: #0B1020;
+          color: #E5E7EB;
+        }
+
+        html[data-theme='dark'] .cw-msgs {
+          scrollbar-color: rgba(156,163,175,0.45) transparent;
+        }
+
+        html[data-theme='dark'] .bubble.agent {
+          background: rgba(17,24,39,0.55);
+          border-color: rgba(255,255,255,0.12);
+          color: #E5E7EB;
+        }
+
+        html[data-theme='dark'] .bubble.user-b {
+          background: #2563EB;
+          border-color: rgba(255,255,255,0.08);
+        }
+
+        html[data-theme='dark'] .typing-bub {
+          background: rgba(17,24,39,0.55);
+          border-color: rgba(255,255,255,0.12);
+        }
+
+        html[data-theme='dark'] .qchip {
+          background: rgba(17,24,39,0.35);
+          border-color: rgba(148,163,184,0.18);
+          color: rgba(229,231,235,0.95);
+        }
+
+        html[data-theme='dark'] .qchip:hover {
+          background: rgba(37,99,235,0.14);
+          color: #BFDBFE;
+          border-color: rgba(191,219,254,0.30);
+        }
+
+        html[data-theme='dark'] .ibox {
+          background: rgba(17,24,39,0.35);
+          border-color: rgba(148,163,184,0.18);
+        }
+
+        html[data-theme='dark'] .ibox:focus-within {
+          border-color: rgba(37,99,235,0.55);
+          box-shadow:
+            0 0 0 3px rgba(37,99,235,0.25),
+            0 8px 24px rgba(0,0,0,0.35);
+        }
+
+        html[data-theme='dark'] .itxt { color: #E5E7EB; }
+        html[data-theme='dark'] .itxt::placeholder { color: rgba(156,163,175,0.8); }
       `}</style>
 
       <div className="cw">

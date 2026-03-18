@@ -6,6 +6,7 @@ import TasksSidebarSection from '@/components/TasksSidebarSection';
 import QuickPromptButton from '@/components/QuickPromptButton';
 import MeetingsSidebarSection from '@/components/MeetingsSidebarSection';
 import Link from 'next/link';
+import ThemeToggle from '@/components/ThemeToggle';
 
 export default async function HomePage({
   searchParams,
@@ -168,7 +169,7 @@ export default async function HomePage({
         /* ── MAIN LAYOUT ── */
         .main-layout {
           display: grid;
-          grid-template-columns: 1fr 390px;
+          grid-template-columns: 1fr 430px;
           gap: 0;
           height: 100%;
           overflow: hidden;
@@ -179,7 +180,7 @@ export default async function HomePage({
           display: flex;
           flex-direction: column;
           background: transparent;
-          padding: 24px;
+          padding: 20px;
           gap: 16px;
           overflow: hidden;
         }
@@ -222,7 +223,10 @@ export default async function HomePage({
         /* ── SIDEBAR ── */
         .sidebar {
           border-left: 1px solid #E8E6E1;
-          background: rgba(255,255,255,0.75);
+          background:
+            radial-gradient(700px 320px at 10% 0%, rgba(37,99,235,0.14), transparent 60%),
+            radial-gradient(600px 280px at 90% 10%, rgba(168,85,247,0.12), transparent 55%),
+            rgba(255,255,255,0.72);
           backdrop-filter: blur(16px);
           display: flex;
           flex-direction: column;
@@ -232,41 +236,47 @@ export default async function HomePage({
         .sidebar-scroll {
           flex: 1;
           overflow-y: auto;
-          padding: 16px;
+          padding: 14px;
           display: flex;
           flex-direction: column;
-          gap: 12px;
+          gap: 10px;
+          scroll-behavior: smooth;
+          scrollbar-gutter: stable;
         }
 
         .sidebar-card {
           border: 1px solid rgba(231,229,228,0.9);
           background: rgba(255,255,255,0.9);
-          border-radius: 16px;
-          padding: 14px;
+          border-radius: 14px;
+          padding: 12px;
           box-shadow: 0 10px 30px rgba(17,24,39,0.07);
         }
 
         .sidebar-card.accent-inbox {
           background:
-            radial-gradient(600px 240px at 15% 0%, rgba(37,99,235,0.14), transparent 60%),
+            radial-gradient(600px 240px at 15% 0%, rgba(37,99,235,0.20), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(168,85,247,0.14), transparent 60%),
             rgba(255,255,255,0.9);
         }
 
         .sidebar-card.accent-tasks {
           background:
-            radial-gradient(600px 240px at 15% 0%, rgba(245,158,11,0.14), transparent 60%),
+            radial-gradient(600px 240px at 15% 0%, rgba(245,158,11,0.18), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(37,99,235,0.12), transparent 60%),
             rgba(255,255,255,0.9);
         }
 
         .sidebar-card.accent-meet {
           background:
-            radial-gradient(600px 240px at 15% 0%, rgba(16,185,129,0.14), transparent 60%),
+            radial-gradient(600px 240px at 15% 0%, rgba(16,185,129,0.18), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(59,130,246,0.12), transparent 60%),
             rgba(255,255,255,0.9);
         }
 
         .sidebar-card.accent-insight {
           background:
-            radial-gradient(600px 240px at 15% 0%, rgba(168,85,247,0.14), transparent 60%),
+            radial-gradient(600px 240px at 15% 0%, rgba(168,85,247,0.18), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(16,185,129,0.10), transparent 60%),
             rgba(255,255,255,0.9);
         }
 
@@ -419,6 +429,96 @@ export default async function HomePage({
           color: #991B1B;
           border-bottom: 1px solid #FECACA;
         }
+
+        /* Dark theme (vibrant + readable) */
+        html[data-theme='dark'] body {
+          background:
+            radial-gradient(1200px 600px at 15% 10%, rgba(99,102,241,0.20), transparent 60%),
+            radial-gradient(900px 500px at 80% 0%, rgba(16,185,129,0.16), transparent 55%),
+            #050814;
+          color: #E5E7EB;
+        }
+
+        html[data-theme='dark'] .nav {
+          background: #050507;
+          border-bottom: 1px solid rgba(255,255,255,0.10);
+        }
+
+        html[data-theme='dark'] .nav-label { color: rgba(255,255,255,0.92); }
+        html[data-theme='dark'] .btn-connect { background: #0B1220; }
+        html[data-theme='dark'] .btn-disconnect { color: rgba(255,255,255,0.72); }
+        html[data-theme='dark'] .btn-disconnect:hover { color: rgba(255,255,255,0.92); }
+
+        html[data-theme='dark'] .chat-window-wrap {
+          background: rgba(17,24,39,0.55);
+          border-color: rgba(255,255,255,0.10);
+          box-shadow: 0 18px 50px rgba(0,0,0,0.30);
+        }
+
+        html[data-theme='dark'] .greeting { color: rgba(156,163,175,0.95); }
+        html[data-theme='dark'] .chat-title { color: #E5E7EB; }
+        html[data-theme='dark'] .chat-title span { color: rgba(156,163,175,0.75); }
+
+        html[data-theme='dark'] .status-dot { color: rgba(156,163,175,0.95); }
+        html[data-theme='dark'] .dot-gray { background: rgba(148,163,184,0.35); }
+
+        html[data-theme='dark'] .sidebar {
+          border-left-color: rgba(255,255,255,0.10);
+          background:
+            radial-gradient(700px 320px at 10% 0%, rgba(99,102,241,0.22), transparent 60%),
+            radial-gradient(600px 280px at 90% 10%, rgba(168,85,247,0.16), transparent 55%),
+            rgba(3,7,18,0.65);
+        }
+
+        html[data-theme='dark'] .sidebar-card {
+          background: rgba(17,24,39,0.55);
+          border-color: rgba(255,255,255,0.10);
+          box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+        }
+
+        html[data-theme='dark'] .sidebar-card.accent-inbox {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(37,99,235,0.26), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(168,85,247,0.18), transparent 60%),
+            rgba(17,24,39,0.55);
+        }
+        html[data-theme='dark'] .sidebar-card.accent-tasks {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(245,158,11,0.22), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(37,99,235,0.18), transparent 60%),
+            rgba(17,24,39,0.55);
+        }
+        html[data-theme='dark'] .sidebar-card.accent-meet {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(16,185,129,0.24), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(59,130,246,0.16), transparent 60%),
+            rgba(17,24,39,0.55);
+        }
+        html[data-theme='dark'] .sidebar-card.accent-insight {
+          background:
+            radial-gradient(600px 240px at 15% 0%, rgba(168,85,247,0.22), transparent 60%),
+            radial-gradient(500px 220px at 92% 10%, rgba(16,185,129,0.12), transparent 60%),
+            rgba(17,24,39,0.55);
+        }
+
+        html[data-theme='dark'] .section-label { color: rgba(156,163,175,0.95); }
+        html[data-theme='dark'] .mini-btn {
+          background: rgba(17,24,39,0.35);
+          border-color: rgba(148,163,184,0.18);
+          color: rgba(229,231,235,0.95);
+        }
+        html[data-theme='dark'] .mini-muted { color: rgba(156,163,175,0.9); }
+
+        html[data-theme='dark'] .banner-success {
+          background: rgba(16,185,129,0.16);
+          color: #6EE7B7;
+          border-bottom-color: rgba(110,231,183,0.22);
+        }
+        html[data-theme='dark'] .banner-error {
+          background: rgba(239,68,68,0.14);
+          color: #FCA5A5;
+          border-bottom-color: rgba(252,165,165,0.22);
+        }
       `}</style>
 
       <div className="app-shell">
@@ -434,6 +534,7 @@ export default async function HomePage({
           </div>
 
           <div className="nav-right">
+            <ThemeToggle />
             {isMicrosoftConnected ? (
               <>
                 <div className="status-dot">

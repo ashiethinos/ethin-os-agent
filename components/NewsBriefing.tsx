@@ -274,6 +274,58 @@ export default function NewsBriefing({ onIndustryChange }: NewsBriefingProps) {
         }
 
         .refresh-btn:hover { color: #666; }
+
+        /* Dark theme overrides */
+        html[data-theme='dark'] .news-input {
+          background: rgba(17,24,39,0.55);
+          border-color: rgba(148,163,184,0.22);
+          color: #E5E7EB;
+        }
+        html[data-theme='dark'] .news-input::placeholder { color: rgba(156,163,175,0.7); }
+        html[data-theme='dark'] .news-input:focus {
+          border-color: rgba(99,102,241,0.55);
+          background: rgba(17,24,39,0.72);
+        }
+
+        html[data-theme='dark'] .news-fetch-btn {
+          border-color: rgba(99,102,241,0.55);
+          background: linear-gradient(135deg, rgba(99,102,241,0.95) 0%, rgba(168,85,247,0.9) 100%);
+          color: #F9FAFB;
+        }
+
+        html[data-theme='dark'] .industry-tag {
+          background: rgba(17,24,39,0.45);
+          border-color: rgba(148,163,184,0.20);
+          color: rgba(199,210,254,0.92);
+        }
+
+        html[data-theme='dark'] .news-item {
+          border-bottom-color: rgba(148,163,184,0.14);
+        }
+
+        html[data-theme='dark'] .skeleton-item { border-bottom-color: rgba(148,163,184,0.14); }
+        html[data-theme='dark'] .skeleton-line {
+          background: linear-gradient(
+            90deg,
+            rgba(148,163,184,0.18) 25%,
+            rgba(148,163,184,0.10) 50%,
+            rgba(99,102,241,0.18) 75%
+          );
+        }
+
+        html[data-theme='dark'] .news-headline { color: #F9FAFB; }
+        html[data-theme='dark'] .news-meta { color: rgba(156,163,175,0.92); }
+        html[data-theme='dark'] .news-meta strong { color: rgba(209,213,219,0.98); }
+
+        html[data-theme='dark'] .hot-take {
+          background: linear-gradient(180deg, rgba(99,102,241,0.25), rgba(17,24,39,0.65));
+          border: 1px solid rgba(99,102,241,0.25);
+        }
+        html[data-theme='dark'] .hot-take-label { color: rgba(156,163,175,0.95); }
+        html[data-theme='dark'] .hot-take-text { color: rgba(249,250,251,0.95); }
+
+        html[data-theme='dark'] .refresh-btn { color: rgba(156,163,175,0.92); }
+        html[data-theme='dark'] .refresh-btn:hover { color: rgba(209,213,219,0.98); }
       `}</style>
 
       {/* Topic input */}

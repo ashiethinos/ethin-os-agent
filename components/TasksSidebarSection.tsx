@@ -105,7 +105,7 @@ export default function TasksSidebarSection() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 10px;
+          gap: 8px;
         }
         .ts-tabs {
           display: inline-flex;
@@ -132,24 +132,24 @@ export default function TasksSidebarSection() {
         .ts-list {
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          gap: 8px;
         }
         .ts-item {
           border: 1px solid #F0EEE9;
           border-radius: 12px;
-          padding: 10px;
+          padding: 8px;
           background: #FFF;
         }
         .ts-title {
-          font-size: 12px;
+          font-size: 11px;
           font-weight: 800;
           color: #111827;
-          line-height: 1.35;
+          line-height: 1.25;
         }
         .ts-meta {
-          font-size: 11px;
+          font-size: 10px;
           color: #9CA3AF;
-          margin-top: 4px;
+          margin-top: 3px;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -158,12 +158,12 @@ export default function TasksSidebarSection() {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          gap: 10px;
-          margin-top: 8px;
+          gap: 8px;
+          margin-top: 6px;
         }
         .ts-chip {
           font-size: 10px;
-          padding: 3px 8px;
+          padding: 2px 7px;
           border-radius: 999px;
           border: 1px solid;
           font-weight: 800;
@@ -177,14 +177,14 @@ export default function TasksSidebarSection() {
         }
         .ts-actions {
           display: flex;
-          gap: 8px;
+          gap: 6px;
           flex-wrap: wrap;
           justify-content: flex-end;
         }
         .ts-btn {
-          font-size: 11px;
-          padding: 6px 10px;
-          border-radius: 10px;
+          font-size: 10px;
+          padding: 5px 8px;
+          border-radius: 9px;
           border: 1px solid #E5E7EB;
           background: #FFF;
           color: #374151;
@@ -196,6 +196,38 @@ export default function TasksSidebarSection() {
           background: #EFF6FF;
           color: #1D4ED8;
         }
+
+        /* Dark theme overrides */
+        html[data-theme='dark'] .ts-tabs {
+          background: rgba(17,24,39,0.45);
+          border-color: rgba(148,163,184,0.18);
+        }
+
+        html[data-theme='dark'] .ts-tab { color: rgba(156,163,175,0.9); }
+        html[data-theme='dark'] .ts-tab.active {
+          background: rgba(17,24,39,0.85);
+          color: #F9FAFB;
+        }
+
+        html[data-theme='dark'] .ts-item {
+          background: rgba(17,24,39,0.55);
+          border-color: rgba(148,163,184,0.18);
+        }
+
+        html[data-theme='dark'] .ts-title { color: #F9FAFB; }
+        html[data-theme='dark'] .ts-meta { color: rgba(156,163,175,0.92); }
+
+        html[data-theme='dark'] .ts-btn {
+          background: rgba(17,24,39,0.35);
+          border-color: rgba(148,163,184,0.18);
+          color: rgba(229,231,235,0.95);
+        }
+
+        html[data-theme='dark'] .ts-btn.primary {
+          border-color: rgba(191,219,254,0.35);
+          background: rgba(37,99,235,0.22);
+          color: #BFDBFE;
+        }
       `}</style>
 
       <div className="section-label">
@@ -206,7 +238,7 @@ export default function TasksSidebarSection() {
             fontSize: 11,
             border: 'none',
             background: 'transparent',
-            color: '#AAA',
+            color: 'inherit',
             cursor: 'pointer',
             textDecoration: 'underline',
           }}
@@ -215,7 +247,7 @@ export default function TasksSidebarSection() {
         </button>
       </div>
 
-      <div className="ts-top" style={{ marginBottom: 10 }}>
+      <div className="ts-top" style={{ marginBottom: 8 }}>
         <div className="ts-tabs">
           <button className={`ts-tab ${filter === 'active' ? 'active' : ''}`} onClick={() => setFilter('active')}>
             Active
@@ -298,7 +330,7 @@ export default function TasksSidebarSection() {
 
       <button
         className="ts-btn primary"
-        style={{ width: '100%', marginTop: 10 }}
+        style={{ width: '100%', marginTop: 8 }}
         onClick={() => sendToAgent('Create a task for my team. Ask me for assignee and due date if missing.')}
       >
         + Create task
